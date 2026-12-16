@@ -303,8 +303,8 @@ for(const key of ['*','turrets/shaft']) {
 }
 console.log('Native tank and individual model fallback passed');
 
-import {convertShaft} from './shaft.mjs';
-const a3d=convertShaft(fs.readFileSync('resources/turrets/shaft/object.3ds'));
+import {convertTank} from './tank-a3d.mjs';
+const a3d=convertTank(fs.readFileSync('resources/turrets/shaft/object.3ds'));
 await validateResource('object.a3d',Uint8Array.from(a3d).buffer);
 await assert.rejects(validateResource('object.a3d',a3d.subarray(0,-1)));
 let offset=16;
@@ -347,7 +347,7 @@ for(const tag of [4,2,3,5]) {
 assert.equal(offset,a3d.length);
 const legacyPage={Response,document:{baseURI:base},fetch:async()=>new Response('original')};
 new Resources(legacyPage,rules,materials,async path=>Uint8Array.from(fs.readFileSync(path)).buffer,
-    'test',Promise.resolve(new Set(['shaftA3d'])));
+    'test',Promise.resolve(new Set(['tankA3d'])));
 assert.deepEqual(Buffer.from(await (await legacyPage.fetch(new URL('object.3ds',shaftUrl))).arrayBuffer()),
     fs.readFileSync('resources/turrets/shaft/object.3ds'));
 console.log('Shaft A3D chunks, vertex streams, face indices, nodes and 3DS fallback passed');

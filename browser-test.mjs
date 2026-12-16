@@ -12,16 +12,21 @@ const config = JSON.parse(fs.readFileSync(ext+'/manifest.json'));
 for (const item of [...config.content_scripts,...config.web_accessible_resources])
     item.matches=['http://127.0.0.1/*'];
 fs.writeFileSync(ext+'/manifest.json',JSON.stringify(config));
-const fixtures=['turrets/twins','hulls/wasp','hulls/hunter'].map(dir=>{
+const fixtures=['turrets','hulls'].flatMap(type=>fs.readdirSync('resources/'+type,{withFileTypes:true})
+    .filter(entry=>entry.isDirectory()).map(entry=>type+'/'+entry.name)).map(dir=>{
     const root='resources/'+dir+'/';
     const id=BigInt(JSON.parse(fs.readFileSync(root+'meta.json')).id);
     const prefix=[id>>32n,id>>16n&65535n,id>>8n&255n,id&255n].map(n=>n.toString(8)).join('/');
-    return [prefix,fs.statSync(root+'object.3ds').size];
+    return [prefix,fs.statSync(ext+'/'+root+'object.a3d').size];
 });
 const page = `<!doctype html><body><img src="/hold">Waiting<script type="module">
 try {
     for (const [prefix,size] of ${JSON.stringify(fixtures)}) {
-        const model=await fetch('/'+prefix+'/123/object.3ds');
+        const url='/'+prefix+'/123/';
+        const info=await (await fetch(url+'meta.info')).json();
+        if (!info.some(item=>item.name==='object.a3d' && item.size===size)) throw Error(prefix);
+        const model=await fetch(url+'object.a3d');
+        if (!(await fetch(url+'lightmap.webp')).ok) throw Error(prefix);
         if ((await model.arrayBuffer()).byteLength!==size) throw Error(prefix);
     }
     const shaft='/622/21305/321/374/31656243507077/';

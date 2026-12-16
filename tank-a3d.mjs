@@ -1,4 +1,4 @@
-// Only the legacy Shaft export is supported. Positions in this 3DS are
+// Positions in the PixelPast tank exports are
 // already in model space. Helper pivots come from each local frame.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -44,7 +44,7 @@ function parse(b) {
         }
     }
     walk(0,b.length);
-    assert.deepEqual(objects.map(o=>o.name),['turret','laser','Box04','Box03','Box02','Box01','fmnt','muzzle01']);
+    assert(/^(turret|hull)$/i.test(objects[0].name));
     return objects;
 }
 
@@ -76,27 +76,37 @@ function mesh({origin,xyz,faces,uv}) {
         ints(1,indices.length),aligned(numbers(indices,2,'writeUInt16LE'))]);
 }
 
-export function convertShaft(source) {
+export function convertTank(source) {
     const objects=parse(source);
-    const geometry=objects.filter(o=>o.name==='turret'||o.name.startsWith('Box'));
-    const materials=chunk(4,join([ints(2),text('tank_2j'),floats(.6,.6,.6),text('lightmap.webp'),
+    const collision=o=>/^(Box\d+|boundbox)$/i.test(o.name);
+    const geometry=objects.filter(o=>collision(o)||!/^(laser|mount\d*|muzzle\d*|fmnt|smk_[lr]|exh_[lr])$/i.test(o.name));
+    // Keep vertices relative to each pivot, and child pivots relative to the root.
+    const position=o=>o===objects[0]?o.origin:sub(o.origin,objects[0].origin);
+    const material=objects[0].name.toLowerCase()==='hull'?'hull':'tank_2j';
+    const materials=chunk(4,join([ints(2),text(material),floats(.6,.6,.6),text('lightmap.webp'),
         text('Default'),floats(.7,.7,.7),text('')]));
     const meshes=chunk(2,join([ints(geometry.length),...geometry.map(mesh)]));
     const nodes=chunk(3,join([ints(objects.length),...objects.map(o=>join([
-        text(o.name),floats(...o.origin,0,0,0,1,1,1,1)])),
+        text(o.name),floats(...position(o),0,0,0,1,1,1,1)])),
         ints(...objects.map((_,i)=>i?0:0xffffffff))]));
     const links=chunk(5,join([ints(geometry.length),...geometry.map((o,i)=>
-        i?ints(i,objects.indexOf(o),0):ints(i,0,1,0))]));
+        collision(o)?ints(i,objects.indexOf(o),0):ints(i,objects.indexOf(o),1,0))]));
     const body=join([materials,meshes,nodes,links]);
     return join([Buffer.from('A3D\0'),ints(3,1,body.length),body]);
 }
 
-export function buildShaft(out) {
-    const base='resources/turrets/shaft/';
-    const model=convertShaft(fs.readFileSync(base+'object.3ds'));
-    const meta=JSON.parse(fs.readFileSync(base+'meta.info')).filter(o=>o.name==='lightmap.webp');
-    meta.push({name:'object.a3d',size:model.length,md5:createHash('md5').update(model).digest('hex')});
-    fs.writeFileSync(out+base+'object.a3d',model);
-    fs.writeFileSync(out+base+'a3d.info',JSON.stringify(meta));
-    console.log('Shaft A3D v3',model.length,'bytes');
+export function buildTanks(out,rules) {
+    const paths=new Set(Object.values(rules).map(g=>g['object.3ds'])
+        .filter(p=>/^resources\/(hulls|turrets)\//.test(p)));
+    for (const path of paths) {
+        const base=path.slice(0,-'object.3ds'.length);
+        const model=convertTank(fs.readFileSync(path));
+        const meta=['lightmap.webp','object.a3d'].map(name=>{
+            const bytes=name==='object.a3d'?model:fs.readFileSync(base+name);
+            return {name,size:bytes.length,md5:createHash('md5').update(bytes).digest('hex')};
+        });
+        fs.writeFileSync(out+base+'object.a3d',model);
+        fs.writeFileSync(out+base+'a3d.info',JSON.stringify(meta));
+    }
+    console.log(paths.size,'tank models converted to A3D v3');
 }

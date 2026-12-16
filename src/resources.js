@@ -132,11 +132,12 @@ export default class Resources {
                     if (part && disabled) {
                         const excluded=await disabled;
                         if (excluded.has('*') || excluded.has(part)) return originalFetch(input,init);
-                    }
-                    if (part==='turrets/shaft' && disabled && !(await disabled).has('shaftA3d')) {
-                        group={'meta.info':'resources/turrets/shaft/a3d.info',
-                            'lightmap.webp':group['lightmap.webp'],
-                            'object.a3d':'resources/turrets/shaft/object.a3d'};
+                        if (!excluded.has('tankA3d')) {
+                            const base='resources/'+part+'/';
+                            group={'meta.info':base+'a3d.info',
+                                'lightmap.webp':group['lightmap.webp'],
+                                'object.a3d':base+'object.a3d'};
+                        }
                     }
                     if (file==='object.3ds' || file==='object.a3d' || /^lightmap.*\.(webp|ktx2?)$/i.test(file)) {
                         console.debug('[PixelPast]', key, file, group?.[file] ?? 'original');

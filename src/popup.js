@@ -5,19 +5,19 @@ const labels={
 const settings=await chrome.storage.local.get(null);
 const native=document.getElementById('native');
 native.checked=settings.nativeTanks===true;
-const shaft=document.getElementById('shaftA3d');
-shaft.checked=settings.shaftA3d!==false;
-shaft.onchange=async()=>{
+const format=document.getElementById('tankA3d');
+format.checked=settings.tankA3d!==false;
+format.onchange=async()=>{
     try {
-        await chrome.storage.local.set({shaftA3d:shaft.checked});
+        await chrome.storage.local.set({tankA3d:format.checked});
         document.querySelector('output').textContent='Сохранено. Перезагрузите игру.';
     } catch {
-        shaft.checked=!shaft.checked;
+        format.checked=!format.checked;
         document.querySelector('output').textContent='Не удалось сохранить выбор.';
     }
 };
 function sync() {
-    shaft.disabled=native.checked;
+    format.disabled=native.checked;
     for(const input of document.querySelectorAll('section input')) input.disabled=native.checked;
 }
 native.onchange=async()=>{

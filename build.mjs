@@ -1,4 +1,4 @@
-import {buildShaft} from './shaft.mjs';
+import {buildTanks} from './tank-a3d.mjs';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +25,7 @@ for (const url of paths) {
     fs.copyFileSync(file, out + file);
 }
 
-buildShaft(out);
+buildTanks(out,rules);
 
 // Static classic script for MAIN at document_start. Scope each module separately.
 const modules = ['cache','images','uv','cliffs','house','materials','pairs','atlas','resources','index'];
