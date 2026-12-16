@@ -44,4 +44,4 @@ async function load(path) {
 }
 new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load, PIXELPAST_REVISION,root.then(()=>disabled));
 
-installInspector(window,PIXELPAST_FILES);
+installInspector(window,PIXELPAST_FILES,nativeFetch);

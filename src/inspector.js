@@ -4,6 +4,12 @@ import {labels} from './labels.js';
 
 const model=/\.(3ds|a3d)$/i;
 const image=/\.(webp|png|jpe?g)$/i;
+const audio=/\.(mp3|ogg|oga|wav|m4a|aac|opus|flac|webm)$/i;
+const types={webp:'image/webp',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',
+    mp3:'audio/mpeg',ogg:'audio/ogg',oga:'audio/ogg',wav:'audio/wav',m4a:'audio/mp4',
+    aac:'audio/aac',opus:'audio/ogg',flac:'audio/flac',webm:'audio/webm'};
+const media=file=>image.test(file)||audio.test(file);
+const maxBytes=12*1024*1024;
 export function inspectAddress(input,base) {
     const url=new URL(input?.url??input,base);
     if(url.protocol!=='https:' || !/(^|\.)tankionline\.com$/i.test(url.hostname)) return;
@@ -20,7 +26,7 @@ function nameFromModel(bytes) {
     return name && !/^(lightmap|texture|default|hull_?\d*)$/i.test(name)?name:'';
 }
 
-function panel(clear) {
+function panel(clear,fetchMedia) {
     const host=document.createElement('div');
     host.id='pixelpast-inspector';
     host.style.cssText='all:initial;position:fixed;top:12px;right:12px;z-index:2147483647';
@@ -41,29 +47,70 @@ function panel(clear) {
     small{display:block;color:#a8bec8}main{padding:10px;overflow-wrap:anywhere}select{max-width:100%}
     canvas,img{display:block;width:100%;height:auto;max-height:32vh;object-fit:contain;background:#081318;border-radius:8px;margin:8px 0}
     canvas{cursor:grab;touch-action:none}footer{padding:8px 0 0}footer button{color:#c1ed94}
+    audio{display:block;width:100%;margin:12px 0}
+    canvas.texture{cursor:default;background:repeating-conic-gradient(#39484e 0 25%,#24333b 0 50%) 0/18px 18px}
     article.mini{width:auto}article.mini div,article.mini header button:first-of-type{display:none}
     `);
     const box=el(root,'article'),header=el(box,'header'),title=el(header,'strong','PixelPast · Ресурсы');
     const reset=el(header,'button','Очистить'),fold=el(header,'button','Свернуть');
     const content=el(box,'div'),nav=el(content,'nav'),query=el(nav,'input'),filter=el(nav,'select');
     query.placeholder='Название, файл или ID';
-    for(const text of ['Все','Модели','Текстуры','Карты']) el(filter,'option',text);
+    for(const text of ['Все','Модели','Текстуры','Звуки','Карты']) el(filter,'option',text);
     const list=el(content,'section'),details=el(content,'main');
-    let selected,chosen,objectURL,shown,rows=[],timer;
+    let selected,chosen,objectURL,shown,rows=[],timer,controller;
+    function preferred(file) {
+        return [model,image,audio][filter.selectedIndex-1]?.test(file) ||
+            (!filter.selectedIndex && (model.test(file)||media(file)));
+    }
     function release() {
+        controller?.abort();
+        const player=details.querySelector('audio');
+        if(player) {player.pause();player.removeAttribute('src');player.load()}
         if(objectURL) URL.revokeObjectURL(objectURL);
         objectURL=undefined;
         details.replaceChildren();
     }
-    function show(row) {
+    async function preview(container,row,file,bytes,signal) {
+        const status=el(container,'small','Загрузка…');
+        try {
+            bytes ??= await fetchMedia(row,file,signal);
+            if(signal.aborted) return;
+            const type=types[file.split('.').pop().toLowerCase()];
+            const blob=new Blob([bytes],{type});
+            if(audio.test(file)) {
+                const player=el(container,'audio');
+                player.controls=true;
+                player.preload='metadata';
+                player.onerror=()=>{status.textContent='Не удалось декодировать звук.'};
+                objectURL=URL.createObjectURL(blob);
+                player.src=objectURL;
+                status.textContent=file;
+            } else {
+                const bitmap=await createImageBitmap(blob);
+                try {
+                    if(signal.aborted) return;
+                    const canvas=el(container,'canvas');
+                    canvas.className='texture';
+                    const scale=Math.min(1,1024/Math.max(bitmap.width,bitmap.height));
+                    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+                    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+                    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+                    status.textContent=bitmap.width+' × '+bitmap.height+' · '+file;
+                } finally {bitmap.close()}
+            }
+        } catch(error) {
+            if(!signal.aborted) status.textContent=error instanceof RangeError?'Файл больше 12 МиБ.':'Не удалось открыть '+file;
+        }
+    }
+    function show(row,explicit=false) {
         release();
         shown=row;
         if(!row) {details.textContent=rows.length?'Нет совпадений':'Выберите предмет в гараже или загрузите карту.';return;}
-        const files=[...row.files].sort((a,b)=>Number(row.data.has(b))-Number(row.data.has(a)) || Number(model.test(b))-Number(model.test(a)));
+        const files=[...row.files].sort((a,b)=>Number(preferred(b))-Number(preferred(a)) || Number(row.data.has(b))-Number(row.data.has(a)) || Number(model.test(b))-Number(model.test(a)));
         const picker=el(details,'select');
         for(const file of files) el(picker,'option',file);
         if(files.includes(chosen)) picker.value=chosen;
-        picker.onchange=()=>{chosen=picker.value;show(row)};
+        picker.onchange=()=>{chosen=picker.value;show(row,true)};
         const file=picker.value,bytes=row.data.get(file);
         if(bytes && model.test(file)) {
             try {
@@ -73,12 +120,16 @@ function panel(clear) {
                 drawPreview(canvas,faces);
                 el(details,'small',faces.length+' треуг. · Перетащите для вращения');
             } catch {el(details,'p','Предпросмотр этой модели недоступен.')}
-        } else if(bytes && image.test(file)) {
-            const img=el(details,'img');
-            img.alt=file;
-            objectURL=URL.createObjectURL(new Blob([bytes]));
-            img.src=objectURL;
-        } else el(details,'p','Для предпросмотра выберите загруженную модель или изображение.');
+        } else if(media(file)) {
+            const container=el(details,'div');
+            controller=new AbortController();
+            const start=()=>preview(container,row,file,bytes,controller.signal);
+            if(bytes || explicit) start();
+            else {
+                const open=el(container,'button','Загрузить для просмотра');
+                open.onclick=()=>{open.remove();start()};
+            }
+        } else el(details,'p','Выберите модель, изображение или звук.');
         el(details,'small','ID '+row.key+' · Версия '+row.version);
         const footer=el(details,'footer'),url=el(footer,'input'),copy=el(footer,'button','Копировать meta.info');
         url.readOnly=true;
@@ -93,7 +144,7 @@ function panel(clear) {
         const q=query.value.toLowerCase().trim();
         const matches=rows.filter(r=>{
             const names=[...r.files];
-            return [true,names.some(f=>model.test(f)),names.some(f=>image.test(f)),names.some(f=>/^(atlas|map\.bin|library\.json)/i.test(f))][filter.selectedIndex] &&
+            return [true,names.some(f=>model.test(f)),names.some(f=>image.test(f)),names.some(f=>audio.test(f)),names.some(f=>/^(atlas|map\.bin|library\.json)/i.test(f))][filter.selectedIndex] &&
                 [r.name,r.meta,r.key,...names].join(' ').toLowerCase().includes(q);
         });
         title.textContent='Ресурсы · '+matches.length;
@@ -101,19 +152,20 @@ function panel(clear) {
         list.replaceChildren();
         for(const row of matches) {
             const files=[...row.files];
-            const button=el(list,'button',row.name||files.find(f=>model.test(f))||files.find(f=>image.test(f))||files[0]);
+            const button=el(list,'button',row.name||files.find(preferred)||files.find(media)||files[0]);
             el(button,'small',row.key+' · '+files.slice(0,3).join(' · '));
             button.classList.toggle('active',row===selected);
-            button.onclick=()=>{selected=row;chosen=null;show(row);render()};
+            button.onclick=()=>{selected=row;chosen=null;row.dirty=false;show(row,true);render()};
         }
-        if(shown!==selected || selected?.dirty || !selected) {
+        if(shown!==selected || !selected || (selected.dirty && !details.querySelector('audio'))) {
             show(selected);
             if(selected) selected.dirty=false;
         }
     }
     reset.onclick=clear;
     fold.onclick=()=>{fold.textContent=box.classList.toggle('mini')?'Открыть':'Свернуть'};
-    query.oninput=filter.onchange=render;
+    query.oninput=render;
+    filter.onchange=()=>{chosen=null;shown=null;render()};
     for(const type of ['keydown','keyup','pointerdown','mousedown','wheel','click']) host.addEventListener(type,e=>e.stopPropagation());
     (document.fullscreenElement||document.documentElement).append(host);
     const move=()=> (document.fullscreenElement||document.documentElement).append(host);
@@ -128,7 +180,7 @@ function panel(clear) {
     };
 }
 
-export function installInspector(page,rules) {
+export function installInspector(page,rules,nativeFetch) {
     let ui,used=0,epoch=0;
     const records=new Map();
     function clear() {epoch++;records.clear();used=0;ui?.update(records)}
@@ -136,8 +188,17 @@ export function installInspector(page,rules) {
         for(const bytes of row.data.values()) used-=bytes.byteLength;
         records.delete(row.meta);
     };
-    async function capture(item,response,generation) {
-        if(!ui || generation!==epoch || !response.ok || response.status===206) return;
+    async function fetchMedia(row,file,signal) {
+        const response=await nativeFetch(new URL(encodeURIComponent(file),row.meta),{
+            credentials:'omit',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
+        if(!response.ok || response.status===206) throw Error('Missing media');
+        if(Number(response.headers.get('Content-Length'))>maxBytes) throw RangeError();
+        const bytes=await response.arrayBuffer();
+        if(bytes.byteLength>maxBytes) throw RangeError();
+        return bytes;
+    }
+    function record(item) {
+
         const {file,key,meta}=item;
         let row=records.get(meta);
         if(!row) {
@@ -147,11 +208,19 @@ export function installInspector(page,rules) {
             records.set(meta,row);
             if(records.size>250) remove(records.values().next().value);
         }
+        if(row.files.has(file)) return row;
         row.files.add(file);
         row.dirty=true;
         ui.update(records);
+        return row;
+    }
+    async function capture(item,response,generation) {
+        if(!ui || generation!==epoch || !response.ok) return;
+        const row=record(item);
+        const {file,meta}=item;
+        if(response.status===206) return;
         const metadata=file==='meta.info'||file==='library.json';
-        if(!metadata && !model.test(file) && !image.test(file)) return;
+        if(!metadata && !model.test(file) && !media(file)) return;
         const limit=metadata?524288:12*1024*1024;
         if(Number(response.headers.get('Content-Length'))>limit) return;
         const bytes=await response.clone().arrayBuffer();
@@ -159,7 +228,7 @@ export function installInspector(page,rules) {
         if(metadata) {
             const info=JSON.parse(new TextDecoder().decode(bytes));
             if(Array.isArray(info)) {
-                for(const entry of info.slice(0,200)) if(typeof entry?.name==='string') row.files.add(entry.name);
+                for(const entry of info.slice(0,200)) if(typeof entry?.name==='string' && !/[\\/]/.test(entry.name)) row.files.add(entry.name);
             } else if(typeof info?.name==='string') row.name=info.name;
         } else {
             if(!row.name && model.test(file)) row.name=nameFromModel(bytes);
@@ -182,9 +251,22 @@ export function installInspector(page,rules) {
         }
         return response;
     };
+    const observer=new PerformanceObserver(list=>{
+        if(!ui) return;
+        for(const entry of list.getEntries()) {
+            if(!['img','audio','xmlhttprequest','video'].includes(entry.initiatorType)) continue;
+            try {
+                const item=inspectAddress(entry.name,page.document.baseURI);
+                if(item && media(item.file)) record(item);
+            } catch {}
+        }
+    });
     page.addEventListener('pixelpast:inspect',event=>{
-        if(event.detail===true && !ui) ui=panel(clear);
-        if(event.detail===false && ui) {ui.close();ui=null;clear()}
+        if(event.detail===true && !ui) {
+            ui=panel(clear,fetchMedia);
+            observer.observe({entryTypes:['resource']});
+        }
+        if(event.detail===false && ui) {observer.disconnect();ui.close();ui=null;clear()}
     });
     page.dispatchEvent(new Event('pixelpast:inspect-ready'));
 }

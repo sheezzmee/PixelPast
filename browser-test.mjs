@@ -12,6 +12,10 @@ const config = JSON.parse(fs.readFileSync(ext+'/manifest.json'));
 for (const item of [...config.content_scripts,...config.web_accessible_resources])
     item.matches=['http://127.0.0.1/*'];
 fs.writeFileSync(ext+'/manifest.json',JSON.stringify(config));
+// Allow local media fixtures only in the temporary copy.
+const main=ext+'/main.js';
+fs.writeFileSync(main,fs.readFileSync(main,'utf8').replace('const url=new URL(input?.url??input,base);',
+    "const url=new URL(input?.url??input,base); if(url.origin===location.origin) { const item=resourceKey(url,base); return item && {...item,meta:new URL('meta.info',url).href}; }"));
 // Drive the same storage setting as the popup in the temporary test profile.
 fs.appendFileSync(ext+'/bridge.js', "\nwindow.addEventListener('test-inspector',e=>chrome.storage.local.set({inspector:e.detail}));");
 const fixtures=['turrets','hulls'].flatMap(type=>fs.readdirSync('resources/'+type,{withFileTypes:true})
@@ -67,7 +71,7 @@ try {
     const picker=inspector.querySelector('main select');
     picker.value='lightmap.webp';
     picker.dispatchEvent(new Event('change'));
-    await waitFor(()=>inspector.querySelector('img')?.naturalWidth);
+    await waitFor(()=>inspector.querySelector('canvas.texture')?.width);
     const link=inspector.querySelector('footer input');
     if(link.value!==shaft+'meta.info') throw Error('Link');
     let copied='';
@@ -82,7 +86,24 @@ try {
     query.dispatchEvent(new Event('input'));
     inspector.querySelector('header button').click();
     await waitFor(()=>!inspector.querySelector('section button'));
+    const media='/0/2/3/4/7/';
+    await (await fetch(media+'meta.info')).json();
+    const filter=inspector.querySelector('nav select');
+    const selectType=value=>{filter.value=value;filter.dispatchEvent(new Event('change'))};
+    selectType('Текстуры');
+    await waitFor(()=>inspector.querySelector('section button'));
+    inspector.querySelector('section button').click();
+    await waitFor(()=>inspector.querySelector('canvas.texture')?.width);
+    selectType('Звуки');
+    inspector.querySelector('section button').click();
+    await waitFor(()=>inspector.querySelector('audio')?.duration>0);
+    const player=inspector.querySelector('audio');
+    if(!player.paused || !player.controls) throw Error('Audio controls');
+    player.muted=true;
+    await player.play();
+    await waitFor(()=>player.currentTime>0);
     await toggle(false);
+    if(!player.paused) throw Error('Audio cleanup');
     if(document.querySelector('#pixelpast-inspector')) throw Error('Disable');
     let renders=0;
     const encode=OffscreenCanvas.prototype.convertToBlob;
@@ -108,6 +129,13 @@ const server=http.createServer((req,res)=>{
     if(req.url==='/hold') { hold=res; setTimeout(()=>res.end(),20000).unref(); return; }
     if(req.url==='/done') {hold?.end();return res.end();}
     if(req.url==='/') return res.end(page);
+    if(req.url==='/0/2/3/4/7/meta.info') return res.end(JSON.stringify([{name:'image.webp'},{name:'sound.wav'}]));
+    if(req.url==='/0/2/3/4/7/image.webp') return res.end(fs.readFileSync('resources/turrets/shaft/lightmap.webp'));
+    if(req.url==='/0/2/3/4/7/sound.wav') {
+        const wav=Buffer.alloc(8044,128);
+        Buffer.from('52494646641f000057415645666d74201000000001000100401f0000401f00000100080064617461401f0000','hex').copy(wav);
+        return res.end(wav);
+    }
     if(req.url.endsWith('map.bin')) return res.end(Buffer.concat([
         Buffer.from('000000200561746c6173000000000100000010','hex'),
         Buffer.from('\x09Promotion\x06shit_0'),
@@ -128,7 +156,7 @@ fs.writeFileSync(temp+'/sample.png',Buffer.concat([Buffer.from('89504e470d0a1a0a
     chunk('IHDR',Buffer.from('00000020000000200806000000','hex')),chunk('IDAT',deflateSync(rows)),chunk('IEND',Buffer.alloc(0))]));
 server.listen(0,'127.0.0.1',()=>{
     const browser=spawn(process.argv[2]||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-        ['--headless=new','--no-first-run','--disable-sync','--user-data-dir='+temp+'/profile',
+        ['--headless=new','--autoplay-policy=no-user-gesture-required','--no-first-run','--disable-sync','--user-data-dir='+temp+'/profile',
         '--load-extension='+ext,'--dump-dom',
         'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,timeout:30000});
     let output='';
