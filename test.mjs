@@ -17,7 +17,7 @@ for (const [key, group] of Object.entries(rules)) {
         count++;
     }
 }
-assert.equal(count, 131);
+assert.equal(count, 134);
 const calls = [];
 let fail = false;
 const page = {Response, document: {baseURI: base}, fetch(input, init) {
@@ -361,31 +361,13 @@ for(const path of new Set(Object.values(rules).map(g=>g['object.3ds']).filter(p=
     assert.ok(faces.length);
     previewCount++;
 }
-assert.equal(previewCount,18);
-console.log('Inspector links and 36 mesh previews passed');
+assert.equal(previewCount,19);
+console.log('Inspector links and 38 mesh previews passed');
 
 const vulcanSource='https://s.eu.tankionline.com/622/107753/242/303/31656243506460/';
-const vulcanTarget='https://s.eu.tankionline.com/624/106537/253/161/31656243506467/';
-const kit=new Map([['object.a3d',a3d],['lightmap.webp',fs.readFileSync('resources/turrets/shaft/lightmap.webp')]]);
-for(const suffix of ['alpha-etc1','astc','etc1']) kit.set('lightmap-'+suffix+'.ktx',Buffer.from('ab4b5458203131bb0d0a1a0a','hex'));
-kit.set('meta.info',Buffer.from(JSON.stringify([...kit].map(([name,b])=>({name,size:b.length})))));
-for(const option of ['enabled','turrets/vulcan','*','broken']) {
-    let reads=0;
-    const client={Response,document:{baseURI:base},async fetch(input) {
-        const url=String(input);
-        if(url.startsWith(vulcanSource)) return new Response('original');
-        assert.ok(url.startsWith(vulcanTarget));
-        reads++;
-        const file=url.slice(vulcanTarget.length);
-        if(option==='broken' && file==='lightmap.webp') return new Response(null,{status:404});
-        return new Response(kit.get(file));
-    }};
-    new Resources(client,rules,materials,null,'test',Promise.resolve(new Set([option])));
-    await Promise.all([...kit].map(async ([name,expected])=>{
-        const result=await client.fetch(vulcanSource+name);
-        if(option==='enabled') assert.deepEqual(Buffer.from(await result.arrayBuffer()),expected);
-        else assert.equal(await result.text(),'original');
-    }));
-    assert.equal(reads,['enabled','broken'].includes(option)?6:0);
+assert.equal(resourceKey(vulcanSource+'meta.info').key,'1728991437507');
+for (const name of files) {
+    const response=await page.fetch(vulcanSource+name);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),fs.readFileSync('resources/turrets/vulcan/'+name));
 }
-console.log('Vulcan model, textures, toggles and whole-set fallback passed');
+console.log('Local Vulcan resource group passed');

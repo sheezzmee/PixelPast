@@ -1,16 +1,5 @@
 import {labels} from './labels.js';
 const settings=await chrome.storage.local.get(null);
-const inspector=document.getElementById('inspector');
-inspector.checked=settings.inspector===true;
-inspector.onchange=async()=>{
-    try {
-        await chrome.storage.local.set({inspector:inspector.checked});
-        document.getElementById('hint').textContent=inspector.checked?'Выберите предмет в гараже. Панель откроется в игре.':'Инспектор выключен. Список очищен.';
-    } catch {
-        inspector.checked=!inspector.checked;
-        document.getElementById('hint').textContent='Ошибка сохранения.';
-    }
-};
 const native=document.getElementById('native');
 native.checked=settings.nativeTanks===true;
 document.getElementById('version').textContent=chrome.runtime.getManifest().version;

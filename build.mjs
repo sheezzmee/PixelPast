@@ -47,7 +47,7 @@ for(const file of ['assets/icon.png','LICENSE']) fs.copyFileSync(file,out+path.b
 
 
 // Static classic script for MAIN at document_start. Scope each module separately.
-const modules = ['cache','images','uv','cliffs','house','materials','pairs','atlas','resources','preview','labels','inspector','index'];
+const modules = ['cache','images','uv','cliffs','house','materials','pairs','atlas','resources','index'];
 let bundle = "(() => { 'use strict';\n" +
     'const PIXELPAST_FILES=' + JSON.stringify(rules) + ';\n' +
     'const PIXELPAST_MATERIALS=' + JSON.stringify(materials) + ';\n';

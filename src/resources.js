@@ -31,37 +31,12 @@ async function read(promise, signal) {
     }
 }
 
-const vulcanRoot='https://s.eu.tankionline.com/624/106537/253/161/31656243506467/';
-const vulcanFiles=['meta.info','object.a3d','lightmap.webp','lightmap-alpha-etc1.ktx','lightmap-astc.ktx','lightmap-etc1.ktx'];
-
-// Keep a single result per page, including failure, so a tank never mixes skins.
-async function loadVulcan(fetchFile) {
-    const signal=AbortSignal.timeout(8000);
-    const files=new Map();
-    await Promise.all(vulcanFiles.map(async name=>{
-        const response=await fetchFile(vulcanRoot+name,{signal,credentials:'omit'});
-        if(response.status!==200) throw Error(name+' '+response.status);
-        const bytes=await response.arrayBuffer();
-        const type=await validateResource(name,bytes);
-        if(name.endsWith('.ktx') && new DataView(bytes).getUint32(0)!==0xab4b5458)
-            throw Error('Invalid KTX');
-        files.set(name,{bytes,type});
-    }));
-    const meta=JSON.parse(new TextDecoder().decode(files.get('meta.info').bytes));
-    for(const name of vulcanFiles.slice(1)) {
-        if(meta.find(entry=>entry.name===name)?.size!==files.get(name).bytes.byteLength)
-            throw Error('Unexpected size for '+name);
-    }
-    return files;
-}
-
 export default class Resources {
     constructor(page, files, materials, load, revision='dev', disabled) {
         const registry = new MeshRegistry(materials);
         const pairs=new Pairs(materials);
         const maps = new Map();
         const originalFetch = page.fetch.bind(page);
-        let vulcan;
         const groups = new Map();
         const libraries = new Set();
         const remember = (key, request) => {
@@ -151,17 +126,6 @@ export default class Resources {
                             console.warn('[PixelPast]',file,error);
                             return response;
                         }
-                    }
-                    if (key==='1728991437507' && vulcanFiles.includes(file)) {
-                        const excluded=await disabled;
-                        if(excluded?.has('*') || excluded?.has('turrets/vulcan')) return originalFetch(input,init);
-                        vulcan ??= loadVulcan(originalFetch).catch(error=>{
-                            console.warn('[PixelPast] Vulcan',error);
-                            return null;
-                        });
-                        const asset=(await read(vulcan,signal))?.get(file);
-                        if(!asset) return originalFetch(input,init);
-                        return new page.Response(asset.bytes,{headers:{'Content-Type':asset.type}});
                     }
                     const group = files[key];
                     const part=(group?.['object.a3d'] ?? group?.['object.3ds'])?.match(/^resources\/((?:hulls|turrets)\/[^/]+)\//)?.[1];
