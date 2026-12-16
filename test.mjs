@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import manifest from './manifest.cjs';
+import {resourceKey} from './src/resources.js';
+
+const base = 'https://tankionline.com/play/';
+const atlas = 'https://s.eu.tankionline.com/0/114/137/364/30023335232756/atlas.webp';
+const rules = manifest();
+let count = 0;
+for (const [key, group] of Object.entries(rules)) {
+    const [id, version = '123'] = key.split('@');
+    const n = BigInt(id);
+    const path = [n >> 32n, n >> 16n & 65535n, n >> 8n & 255n, n & 255n]
+        .map(x => x.toString(8)).join('/');
+    for (const file of Object.keys(group)) {
+        assert.deepEqual(resourceKey('/' + path + '/' + version + '/' + file, base), {key, file, version});
+        count++;
+    }
+}
+assert.equal(count, 128);
+const calls = [];
+let fail = false;
+const page = {Response, document: {baseURI: base}, fetch(input, init) {
+    assert.equal(this, page);
+    return {input, init};
+}};
+import Resources from './src/resources.js';
+new Resources(page,rules,manifest.materials(),async url=>{
+    calls.push(url);
+    if(fail && url.endsWith('object.3ds')) throw Error('mock 404');
+    return Uint8Array.from(fs.readFileSync(decodeURIComponent(url))).buffer;
+});
+for (const input of [atlas.replace('32756','32757'), atlas+'x', atlas.replace('.webp','-astc.ktx'),
+    new Request(base), new Request(atlas, {method: 'POST'})]) {
+    const init = {cache:'no-store'};
+    assert.deepEqual(await page.fetch(input, init), {input, init});
+}
+assert.equal(calls.length, 0);
+const twins = 1636522188455n;
+const prefix = '/' + [twins >> 32n, twins >> 16n & 65535n, twins >> 8n & 255n, twins & 255n]
+    .map(x => x.toString(8)).join('/') + '/123/';
+const files = ['meta.info','lightmap.webp','object.3ds'];
+const responses = await Promise.all(files.map(name => page.fetch(prefix + name)));
+for (const [i, response] of responses.entries()) {
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync('resources/turrets/twins/' + files[i]));
+}
+assert.equal(calls.length, 3);
+console.log(count, 'rules and resource routing passed');
+fail = true;
+for (const name of files) {
+    const url = prefix + name;
+    assert.equal((await page.fetch(url)).input, url);
+}
+assert.equal(calls.length, 6);
+
+const {layouts} = await import('./src/atlas.js');
+const fixture = Buffer.from('000010000561746c61730000004001000000800a4c616e642054696c6573056173705f3100000080000001090000006000001000', 'hex');
+function parse(bytes) { return layouts(Uint8Array.from(bytes).buffer); }
+assert.deepEqual(parse(fixture).get('atlas.webp').rects, [
+    {key:'Land Tiles/asp_1',x:265,y:96,w:128,h:128}
+]);
+assert.equal(parse(fixture.subarray(0,-1)).size,0);
+fixture.writeUInt32BE(64,fixture.length-4);
+assert.equal(parse(fixture).size,0);
+
+const {triangles, pairFaces, paintFaces, MeshRegistry} = await import('./src/uv.js');
+const {material} = await import('./src/materials.js');
+const materials=manifest.materials();
+const {images}=materials;
+const atlasFiles=fs.readdirSync('resources/maps',{recursive:true}).filter(x=>x.endsWith('atlas.json'));
+let checked=0;
+for(const f of atlasFiles) {
+    for(const row of JSON.parse(fs.readFileSync('resources/maps/'+f))) {
+        for(const [lib,list] of Object.entries(row)) {
+            if(lib==='original') continue;
+            for(const name of Object.keys(list)) {
+                const key=lib+'/'+name;
+                assert.ok(material(images,key),key);
+                checked++;
+            }
+        }
+    }
+}
+assert.ok(checked>20000);
+assert.equal(images['City Buildings/smhouse4'].direct,false);
+assert.equal(images['Land Rise/crater'].direct,true);
+const model=fs.readFileSync('resources/maps/models/NuBu9/nubu_9.3ds');
+const mesh=triangles(Uint8Array.from(model).buffer);
+assert.equal(mesh.length,39);
+const registry=new MeshRegistry(materials);
+await registry.observe({key:'10001913',file:'nubu_9.3ds',version:'1'},new Response(model));
+assert.equal((await registry.snapshot()).get('nubu9/nubu_9').length,39);
+await registry.observe({key:'10001913',file:'library.json',version:'1'},Response.json({name:'NuBu 9'}));
+await registry.observe({key:'10001913',file:'library.json',version:'2'},Response.json({name:'NuBu 9'}));
+assert.equal((await registry.snapshot()).size,0);
+// Exchange U and V, change the vertex order and check exact pixel orientation.
+const source=[{point:'a',uv:[0,0]},{point:'b',uv:[1,0]},{point:'c',uv:[0,1]}];
+const live=[source[2],source[0],source[1]].map(({point,uv:[u,v]})=>({point,uv:[v,u]}));
+const pairs=pairFaces([source],[live]);
+assert.equal(pairFaces([source,source],[live]).length,0);
+const texture={width:2,height:2,data:new Uint8ClampedArray([40,41,42,255,80,81,82,255,120,121,122,255,160,161,162,255])};
+const target={width:2,height:2,data:new Uint8ClampedArray(16).fill(255)};
+assert.equal(paintFaces(target,texture,pairs),3);
+assert.deepEqual([...target.data.filter((_,i)=>!(i%4))],[40,120,80,255]);
+console.log(atlasFiles.length, 'layouts,', checked, 'rectangles and UV tests passed');
+
+const {Pairs}=await import('./src/pairs.js');
+const {cliffSurface}=await import('./src/cliffs.js');
+const plan=new Pairs(materials);
+const requested={key:'10001928',version:'122'};
+const village={name:'Village Builds',groups:[{props:[{mesh:{file:'vilhou_1.a3d',lods:[{file:'lod.a3d',level:1}],textures:[{diffuseMap:'vilhou1.jpg'}]}}]}]};
+assert.ok(plan.prepare(requested,village));
+const virtual=village.groups[0].props[0].mesh;
+assert.equal(virtual.file,'pixelpast-vilhou_1.3ds');
+assert.deepEqual(virtual.lods,[]);
+assert.equal(plan.model({...requested,file:virtual.file}),materials.models['villagebuilds/vilhou_1.3ds']);
+assert.equal(plan.model({...requested,version:'999',file:virtual.file}),undefined);
+assert.ok(plan.has('Village Builds/vilhou1'));
+assert.ok(!plan.has('Village Builds Winter/vilhou1'));
+const shared={name:'Village Builds',groups:[{props:['vilhou_1','other'].map(n=>({mesh:{file:n+'.3ds',textures:[{diffuseMap:'vilhou1.jpg'}]}}))}]};
+assert.equal(plan.prepare(requested,shared),false);
+assert.ok(!plan.has('Village Builds/vilhou1'));
+
+const local=[['nubu_9.3ds',model],['nubu_9.jpg',fs.readFileSync('resources/maps/textures/NuBu 9/nubu_9.jpg')]];
+const output={width:3,height:1,data:new Uint8ClampedArray([105,105,47,255,190,155,125,255,0,0,0,0])};
+const cliff={width:10,height:10,data:new Uint8ClampedArray(400)};
+for(let i=0;i<100;i++) cliff.data.set(i<40?[50,110,15,255]:[190,180,160,255],i*4);
+cliffSurface(output,cliff,false);
+assert.deepEqual([...output.data],[50,110,15,255,190,180,160,255,0,0,0,0]);
+console.log('Paired models, shared materials, cliff masks passed');
+
+for (const suffix of ['', ' Winter']) {
+    const key='Industrial Elements'+suffix+'/tower';
+    const packed=fs.readFileSync(decodeURIComponent(images[key].path));
+    assert.deepEqual(packed,fs.readFileSync('resources/maps/textures/'+key+'.png'));
+}
+console.log('Summer and winter PNGs preserved, no import UI');
+
+const {imageType,validateResource}=await import('./src/images.js');
+const tower=fs.readFileSync('resources/maps/textures/Industrial Elements/tower.png');
+assert.equal(imageType(tower),'image/png');
+for(const file of [tower,local[1][1],fs.readFileSync('resources/turrets/twins/lightmap.webp')]) {
+    assert.throws(()=>imageType(file.subarray(0,-16)));
+}
+for(const group of Object.values(rules)) for(const [name,path] of Object.entries(group)) {
+    await validateResource(name,Uint8Array.from(fs.readFileSync(decodeURIComponent(path))).buffer);
+}
+await assert.rejects(validateResource('object.3ds',new Uint8Array(64)));
+await assert.rejects(validateResource('lightmap.webp',Buffer.from('<html>')));
+const partial={headers:{Range:'bytes=0-100'}};
+assert.deepEqual(await page.fetch(prefix+files[1],partial),{input:prefix+files[1],init:partial});
+await assert.rejects(page.fetch(prefix+files[1],{signal:AbortSignal.abort()}),{name:'AbortError'});
+assert.equal(calls.length,6);
+fail=false;
+assert.ok((await page.fetch(prefix+files[1])).ok);
+assert.equal(calls.length,9);
+
+const {planAtlas,extendEdges}=await import('./src/atlas.js');
+const a={x:4,y:4,w:2,h:2,key:'Land Tiles/asp_1'};
+const b={...a,key:'Bush/bush1'};
+const c={...a,x:10};
+function slots(rects) {
+    return planAtlas({width:16,height:12,padding:8,rects},images,new Set(),new Map());
+}
+assert.deepEqual(slots([a,b,c]),slots([b,a,c]));
+assert.equal(slots([b,a,c]).length,2);
+assert.equal(slots([b,a,c])[0].rect.key,a.key);
+assert.equal(slots([a,c])[0].margin,2);
+assert.deepEqual(slots([a,{...c,x:5}]),[]);
+const rgba=new Uint32Array(16);
+rgba.set([0,0x80112233],5);
+rgba.set([0xff335577,0xff445566],9);
+const patch={data:new Uint8ClampedArray(rgba.buffer)};
+extendEdges({getImageData:()=>patch,putImageData(p,x,y){
+    assert.equal(p,patch);assert.equal(x,3);assert.equal(y,3);
+}},a,1);
+for(let i=0;i<16;i++) assert.equal(rgba[i],[0,0x80112233,0xff335577,0xff445566][Number(i%4>=2)+2*Number(i>=8)]);
+console.log('Resource formats, retries, cancellation, overlap and RGBA edge padding passed');
+
+for(const [lib,name,tex,file] of [
+    ['Village Builds','BVillage House 2','vilhou2','vilhou_2'],
+    ['Village Builds Winter','Village House 1','vilhou1','vilhou_1'],
+    ['City Builds','Broken Fabr Tower','fab_tow2','fab_tow2'],
+    ['City Builds','Fabr Tower','fab_tow','fab_tow'],
+    ['Fachwerk House 1','Fahwerk House 1','fahwerk1','fahwerk1'],
+    ['NuBu 9','NuBu 9','nubu_9','nubu_9'],
+    ['Industrial Elements','Steel tower','tower','tower'],
+    ['Industrial Elements','Watch Tower','watch_to','watch_to'],
+    ['City Buildings','Gas Station','gasoline','gasoline'],
+    ['Hangars','Hangar 3','hang_3','hang_3']
+]) {
+    for(const path of ['renamed.a3d','folder\\'+file.toUpperCase()+'_LOD0.A3D?v=1']){
+        const mesh={file:path,textures:[{diffuseMap:'img/'+tex+'.WEBP'}]};
+        assert.ok(plan.prepare(requested,{name:lib,groups:[{props:[{name,mesh}]}]}),lib+'/'+name);
+        assert.equal(mesh.file,'pixelpast-'+file+'.3ds');
+    }
+}
+const {restoreHouse}=await import('./src/house.js');
+assert.equal(restoreHouse(target,texture),false);
+const wall={width:1024,height:1024,data:new Uint8ClampedArray(1024*1024*4).fill(160)};
+const oldWall={...wall,data:wall.data.slice().fill(90)};
+assert.equal(restoreHouse(wall,oldWall),false);
+for(const [x,y] of [[10,10],[74,441],[350,441],[86,280]]) {
+    const k=4*(Math.floor(y*1024/470)*1024+Math.floor(x*1024/470));
+    wall.data.fill(x===10 ? 0 : 35,k,k+3);
+}
+assert.ok(restoreHouse(wall,oldWall));
+assert.equal(wall.data[3],160);
+assert.equal(wall.data[0],160);
+assert.ok(wall.data[4*(875*1024+500)]<160);
+assert.ok(wall.data.every((v,i)=>i%4!==3 || v===160));
+console.log('House, hangar and tower aliases, facade landmarks and alpha passed');
+
+// Exercise the complete set of building slots in the included maps with
+// renamed mesh files and the logical prop names used by the game.
+const propNames={fab_tow:'Fabr Tower',fab_tow2:'Broken Fabr Tower',gasoline:'Gas Station'};
+const houseLib=/^(NuBu \d+|Village Builds|Fachwerk House \d+|City Builds|City Buildings|Hangars|Desert Houses)( Winter)?$/;
+const byLibrary=new Map();
+for(const f of atlasFiles) {
+    for(const row of JSON.parse(fs.readFileSync('resources/maps/'+f))) {
+        for(const [lib,list] of Object.entries(row)) if(houseLib.test(lib)) {
+            if(!byLibrary.has(lib)) byLibrary.set(lib,new Set());
+            for(const key of Object.keys(list)) byLibrary.get(lib).add(key);
+        }
+    }
+}
+const homes=new Pairs(materials);
+let pairedHomes=0;
+for(const [lib,keys] of byLibrary) {
+    const props=[...keys].map((t,index)=>({
+        name:propNames[t]||t.replace('vilhou','Village House ').replace('fahwerk','Fahwerk House ')
+            .replace('nubu_','NuBu ').replace('hang_','Hangar '),
+        mesh:{file:'export_'+index+'.a3d',textures:[{name:'default',diffuseMap:t+'.jpg'}]}
+    }));
+    homes.prepare(requested,{name:lib,groups:[{props}]});
+    for(const t of keys) {
+        const key=lib+'/'+t;
+        if(t==='smhouse4' && !materials.models['citybuildings/smhouse4.3ds']) {
+            assert.ok(!homes.has(key));
+            assert.ok(images[key]);
+        } else {
+            assert.ok(homes.has(key),key);
+            pairedHomes++;
+        }
+    }
+}
+assert.ok(pairedHomes>=40);
+console.log(pairedHomes,'building materials paired with simulated renamed mesh files');
