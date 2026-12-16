@@ -12,21 +12,26 @@ const config = JSON.parse(fs.readFileSync(ext+'/manifest.json'));
 for (const item of [...config.content_scripts,...config.web_accessible_resources])
     item.matches=['http://127.0.0.1/*'];
 fs.writeFileSync(ext+'/manifest.json',JSON.stringify(config));
-const id=1636522188455n;
-const prefix=[id>>32n,id>>16n&65535n,id>>8n&255n,id&255n].map(n=>n.toString(8)).join('/');
+const fixtures=['turrets/twins','turrets/shaft','hulls/wasp','hulls/hunter'].map(dir=>{
+    const root='resources/'+dir+'/';
+    const id=BigInt(JSON.parse(fs.readFileSync(root+'meta.json')).id);
+    const prefix=[id>>32n,id>>16n&65535n,id>>8n&255n,id&255n].map(n=>n.toString(8)).join('/');
+    return [prefix,fs.statSync(root+'object.3ds').size];
+});
 const page = `<!doctype html><body><img src="/hold">Waiting<script type="module">
 try {
-    const model = await fetch('/${prefix}/123/object.3ds');
-    const size = (await model.arrayBuffer()).byteLength;
+    for (const [prefix,size] of ${JSON.stringify(fixtures)}) {
+        const model=await fetch('/'+prefix+'/123/object.3ds');
+        if ((await model.arrayBuffer()).byteLength!==size) throw Error(prefix);
+    }
     const url='/0/1/2/3/4/';
     await fetch(url+'map.bin');
     const blob=await (await fetch(url+'atlas.webp')).blob();
     const ctx=new OffscreenCanvas(32,32).getContext('2d');
     ctx.drawImage(await createImageBitmap(blob),0,0);
     const pixel=x=>ctx.getImageData(x,10,1,1).data.join(',');
-    const ok=size===${fs.statSync('resources/turrets/twins/object.3ds').size} &&
-        pixel(10)!=='255,0,255,255' && pixel(25)==='255,0,255,255';
-    document.body.textContent=[ok?'PASSED':'FAILED',size,pixel(10),pixel(25)].join(' ');
+    const ok=pixel(10)!=='255,0,255,255' && pixel(25)==='255,0,255,255';
+    document.body.textContent=[ok?'PASSED':'FAILED',pixel(10),pixel(25)].join(' ');
 } catch(error) { document.body.textContent=String(error); }
 await fetch("/done");</script>`;
 let hold;
@@ -34,7 +39,11 @@ const server=http.createServer((req,res)=>{
     if(req.url==='/hold') { hold=res; setTimeout(()=>res.end(),8000).unref(); return; }
     if(req.url==='/done') {hold?.end();return res.end();}
     if(req.url==='/') return res.end(page);
-    if(req.url.endsWith('map.bin')) return res.end(Buffer.from('000000200561746c61730000000001000000100a4c616e642054696c6573056173705f3100000010000000000000000000000020','hex'));
+    if(req.url.endsWith('map.bin')) return res.end(Buffer.concat([
+        Buffer.from('000000200561746c6173000000000100000010','hex'),
+        Buffer.from('\x09Promotion\x06shit_0'),
+        Buffer.from('00000010000000000000000000000020','hex')
+    ]));
     if(req.url.endsWith('atlas.webp')) return res.end(fs.readFileSync(temp+'/sample.png'));
     res.writeHead(404).end();
 });

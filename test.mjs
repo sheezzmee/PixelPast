@@ -246,3 +246,34 @@ for(const [lib,keys] of byLibrary) {
 }
 assert.ok(pairedHomes>=40);
 console.log(pairedHomes,'building materials paired with simulated renamed mesh files');
+
+const {createHash}=await import('node:crypto');
+for (const dir of ['hulls/wasp','hulls/hunter','turrets/shaft']) {
+    const path='resources/'+dir+'/';
+    const meta=JSON.parse(fs.readFileSync(path+'meta.info'));
+    assert.deepEqual(meta.map(item=>item.name),['lightmap.webp','object.3ds']);
+    for (const item of meta) {
+        const bytes=fs.readFileSync(path+item.name);
+        assert.equal(bytes.length,item.size);
+        assert.equal(createHash('md5').update(bytes).digest('hex'),item.md5);
+    }
+    if (dir.startsWith('hulls')) {
+        const bytes=fs.readFileSync(path+'object.3ds');
+        const count=dir==='hulls/wasp'?128:116;
+        const group=bytes.indexOf(Buffer.from('3041','hex'));
+        assert.equal(bytes.toString('ascii',group+6,group+11),'hull\0');
+        assert.equal(bytes.readUInt16LE(group+11),count);
+        for(let i=0;i<count;i++) assert.equal(bytes.readUInt16LE(group+13+2*i),i);
+    }
+}
+for (const name of ['Promotion','Promotion Winter']) {
+    for (const alias of ['shit_0','bilboard','billboard']) {
+        const mesh={file:'billboard.3ds',textures:[{diffuseMap:alias+'.jpg'}]};
+        const paired=new Pairs(materials);
+        assert.ok(paired.prepare(requested,{name,groups:[{props:[{mesh}]}]}));
+        assert.equal(mesh.file,'pixelpast-bilboard.3ds');
+        assert.equal(images[name+'/'+alias].direct,true);
+        assert.equal(decodeURIComponent(images[name+'/'+alias].path),'resources/maps/textures/'+name+'/shit_0.jpg');
+    }
+}
+console.log('Shaft metadata, Wasp and Hunter face groups, summer and winter billboards passed');

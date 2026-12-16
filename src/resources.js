@@ -128,6 +128,9 @@ export default class Resources {
                         }
                     }
                     const group = files[key];
+                    if (file==='object.3ds' || /^lightmap.*\.(webp|ktx2?)$/i.test(file)) {
+                        console.debug('[PixelPast]', key, file, group?.[file] ?? 'original');
+                    }
                     if (group && Object.hasOwn(group, file)) {
                         const linked = group['object.3ds'];
                         const batch = key + '/' + version + (linked ? '' : '/' + file);

@@ -38,6 +38,12 @@ module.exports.materials = function materials() {
             images[key] = {direct:direct || /^Slopes Rises( Winter)?\/grass$/.test(key), alpha, path:[root,encodeURIComponent(library),encodeURIComponent(file)].join('/')};
         }
     }
+    // The historical 3DS uses BILBOARD.JPG, the map atlas calls it shit_0.
+    for (const library of ['Promotion','Promotion Winter']) {
+        const poster = images[library+'/shit_0'];
+        poster.direct = true;
+        for (const alias of ['bilboard','billboard']) images[library+'/'+alias] = poster;
+    }
     const modelRoot = 'resources/maps/models';
     for (const dir of fs.readdirSync(modelRoot)) {
         const folder = path.join(modelRoot,dir);

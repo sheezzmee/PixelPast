@@ -41,6 +41,12 @@ export class Pairs {
     match(mesh,library,candidates,propName) {
         const name=stem(mesh.file);
         const textures=[...new Set((mesh.textures||[]).map(t=>stem(t.diffuseMap)))];
+        if (pairFolder(library)==='promotion' && textures.length<=1 &&
+            [name,stem(propName),...textures].some(n=>/^(bill?board|shit_0)$/.test(n))) {
+            const model=candidates.find(c=>c.file==='bilboard.3ds');
+            const names=textures.length ? textures : ['shit_0'];
+            if (model && names.every(n=>this.images[library+'/'+n])) return {model,names};
+        }
         const simplified=norm(name.replace(/[-_]lod[-_]?\d+$/i,''));
         const exact=candidates.find(c=>stem(c.file)===name);
         const similar=candidates.filter(c=>norm(stem(c.file))===simplified);
