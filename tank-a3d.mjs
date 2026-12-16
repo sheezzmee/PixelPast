@@ -96,11 +96,12 @@ export function convertTank(source) {
 }
 
 export function buildTanks(out,rules) {
-    const paths=new Set(Object.values(rules).map(g=>g['object.3ds'])
+    const paths=new Set(Object.values(rules).map(g=>g['object.a3d'] ?? g['object.3ds'])
         .filter(p=>/^resources\/(hulls|turrets)\//.test(p)));
     for (const path of paths) {
         const base=path.slice(0,-'object.3ds'.length);
-        const model=convertTank(fs.readFileSync(path));
+        const source=fs.readFileSync(path);
+        const model=path.endsWith('.a3d')?source:convertTank(source);
         const meta=['lightmap.webp','object.a3d'].map(name=>{
             const bytes=name==='object.a3d'?model:fs.readFileSync(base+name);
             return {name,size:bytes.length,md5:createHash('md5').update(bytes).digest('hex')};
@@ -108,5 +109,5 @@ export function buildTanks(out,rules) {
         fs.writeFileSync(out+base+'object.a3d',model);
         fs.writeFileSync(out+base+'a3d.info',JSON.stringify(meta));
     }
-    console.log(paths.size,'tank models converted to A3D v3');
+    console.log(paths.size,'A3D tank models packaged');
 }

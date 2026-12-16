@@ -1,12 +1,12 @@
 [
   {
     "name": "lightmap.webp",
-    "size": 9454,
-    "md5": "bf3ac28d6d3abf9c7dfa102f53f3d1d3"
+    "md5": "476cbd06e375ef1456c2f21def737901",
+    "size": 22616
   },
   {
-    "name": "object.3ds",
-    "size": 108912,
-    "md5": "73d9328b113ea9393513648beee2d99e"
+    "name": "object.a3d",
+    "md5": "53c78ce96325437c190c59ed588b61c7",
+    "size": 12588
   }
 ]

@@ -361,12 +361,18 @@ for(const path of new Set(Object.values(rules).map(g=>g['object.3ds']).filter(p=
     assert.ok(faces.length);
     previewCount++;
 }
-assert.equal(previewCount,19);
-console.log('Inspector links and 38 mesh previews passed');
+assert.equal(previewCount,18);
+console.log('Inspector links and 36 mesh previews passed');
 
 const vulcanSource='https://s.eu.tankionline.com/622/107753/242/303/31656243506460/';
 assert.equal(resourceKey(vulcanSource+'meta.info').key,'1728991437507');
-for (const name of files) {
+const vulcanInfo=JSON.parse(fs.readFileSync('resources/turrets/vulcan/meta.info'));
+for (const item of vulcanInfo) {
+    const data=fs.readFileSync('resources/turrets/vulcan/'+item.name);
+    assert.equal(data.length,item.size);
+    assert.equal(createHash('md5').update(data).digest('hex'),item.md5);
+}
+for (const name of ['meta.info','lightmap.webp','object.a3d']) {
     const response=await page.fetch(vulcanSource+name);
     assert.deepEqual(Buffer.from(await response.arrayBuffer()),fs.readFileSync('resources/turrets/vulcan/'+name));
 }

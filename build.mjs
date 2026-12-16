@@ -36,7 +36,7 @@ for (const url of paths) {
 
 buildTanks(out,rules);
 for (const group of Object.values(rules)) {
-    const source=group['object.3ds'];
+    const source=group['object.a3d'] ?? group['object.3ds'];
     if (!source || !/^resources\/(hulls|turrets)\//.test(source)) continue;
     const base=source.slice(0,-'object.3ds'.length);
     delete group['object.3ds'];
