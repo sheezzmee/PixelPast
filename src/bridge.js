@@ -1,6 +1,6 @@
 (async () => {
     const settings=await chrome.storage.local.get(null).catch(()=>({}));
-    const disabled=Object.keys(settings).filter(key=>settings[key]===false);
+    const disabled=Object.keys(settings).filter(key=>/^(hulls|turrets)\//.test(key) && settings[key]===false);
     if (settings.nativeTanks) disabled.push('*');
     let inspecting=settings.inspector===true;
     function update() {

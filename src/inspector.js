@@ -202,7 +202,7 @@ export function installInspector(page,rules,nativeFetch) {
         const {file,key,meta}=item;
         let row=records.get(meta);
         if(!row) {
-            const path=rules[key]?.['object.3ds']?.split('/');
+            const path=(rules[key]?.['object.a3d'] ?? rules[key]?.['object.3ds'])?.split('/');
             const name=labels[path?.[1]]?.[path?.[2]] || (['1728991437507','1737538644849'].includes(key)?labels.turrets.vulcan:'');
             row={...item,name,files:new Set(),data:new Map()};
             records.set(meta,row);

@@ -163,20 +163,11 @@ export default class Resources {
                         if(!asset) return originalFetch(input,init);
                         return new page.Response(asset.bytes,{headers:{'Content-Type':asset.type}});
                     }
-                    let group = files[key];
-                    const part=group?.['object.3ds']?.match(/^resources\/((?:hulls|turrets)\/[^/]+)\//)?.[1];
+                    const group = files[key];
+                    const part=(group?.['object.a3d'] ?? group?.['object.3ds'])?.match(/^resources\/((?:hulls|turrets)\/[^/]+)\//)?.[1];
                     if (part && disabled) {
                         const excluded=await disabled;
                         if (excluded.has('*') || excluded.has(part)) return originalFetch(input,init);
-                        if (!excluded.has('tankA3d')) {
-                            const base='resources/'+part+'/';
-                            group={'meta.info':base+'a3d.info',
-                                'lightmap.webp':group['lightmap.webp'],
-                                'object.a3d':base+'object.a3d'};
-                        }
-                    }
-                    if (file==='object.3ds' || file==='object.a3d' || /^lightmap.*\.(webp|ktx2?)$/i.test(file)) {
-                        console.debug('[PixelPast]', key, file, group?.[file] ?? 'original');
                     }
                     if (group && Object.hasOwn(group, file)) {
                         const linked = group['object.3ds'] || group['object.a3d'];

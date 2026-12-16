@@ -118,7 +118,6 @@ export async function overlay(page, response, layout, images, registry, pairs, s
             const hit=await Promise.race([cachedAtlas(cacheKey),new Promise(resolve=>setTimeout(resolve,300))]);
             signal?.throwIfAborted();
             if (hit) {
-                console.debug('[PixelPast] atlas cache hit',identity[1]);
                 return new page.Response(hit,{headers:{'Content-Type':hit.type}});
             }
         }
@@ -132,7 +131,7 @@ export async function overlay(page, response, layout, images, registry, pairs, s
         ctx=canvas.getContext('2d',{willReadFrequently:true});
         ctx.drawImage(source,0,0);
     } finally {source.close();}
-    const counts={paired:0,facade:0,cliff:0,direct:0,uv:0,finish:0,skipped:0};
+    let skipped=0;
     // Read ahead in bounded batches. Draw in order, keeping only one decoded bitmap.
     const active=targets.filter(item=>item.entry);
     for (let i=0; i<active.length; i++) {
@@ -152,22 +151,20 @@ export async function overlay(page, response, layout, images, registry, pairs, s
             const data=await bytes;
             active[i].bytes=null;
             signal?.throwIfAborted();
-            if (!data) {counts.skipped++;continue;}
-            const mode=await render(ctx,rect,entry,meshes,paired,data);
+            if (!data) {skipped++;continue;}
+            await render(ctx,rect,entry,meshes,paired,data);
             extendEdges(ctx,rect,margin);
-            counts[mode]++;
         } catch(error) {
             signal?.throwIfAborted();
-            counts.skipped++;
+            skipped++;
             console.warn('[PixelPast]',rect.key,error);
         }
     }
-    if(counts.skipped===active.length || ctx.isContextLost?.()) return response;
+    if(skipped===active.length || ctx.isContextLost?.()) return response;
     signal?.throwIfAborted();
     const blob=await canvas.convertToBlob({type:'image/png'});
     signal?.throwIfAborted();
     if(!blob.size || ctx.isContextLost?.()) return response;
-    if (!counts.skipped) saveAtlas(cacheKey,blob).catch(()=>{});
-    console.debug('[PixelPast]', JSON.stringify(counts));
+    if (!skipped) saveAtlas(cacheKey,blob).catch(()=>{});
     return new page.Response(blob,{headers:{'Content-Type':blob.type}});
 }

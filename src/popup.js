@@ -13,19 +13,8 @@ inspector.onchange=async()=>{
 };
 const native=document.getElementById('native');
 native.checked=settings.nativeTanks===true;
-const format=document.getElementById('tankA3d');
-format.checked=settings.tankA3d!==false;
-format.onchange=async()=>{
-    try {
-        await chrome.storage.local.set({tankA3d:format.checked});
-        document.querySelector('output').textContent='Сохранено. Перезагрузите игру.';
-    } catch {
-        format.checked=!format.checked;
-        document.querySelector('output').textContent='Не удалось сохранить выбор.';
-    }
-};
+document.getElementById('version').textContent=chrome.runtime.getManifest().version;
 function sync() {
-    format.disabled=native.checked;
     for(const input of document.querySelectorAll('section input')) input.disabled=native.checked;
 }
 native.onchange=async()=>{

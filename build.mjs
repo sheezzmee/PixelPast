@@ -8,14 +8,23 @@ import {validateResource} from './src/images.js';
 
 const rules = manifest();
 const materials = manifest.materials();
+const out = 'extension/';
 const paths = new Set(Object.values(materials.images).map(image => image.path));
 for (const group of Object.values(rules)) {
     for (const [file,url] of Object.entries(group)) {
         await validateResource(file, Uint8Array.from(fs.readFileSync(decodeURIComponent(url))).buffer);
+        // Keep source models for conversion only. Remove identical files left
+        // by previous builds without touching any modified or unrelated files.
+        if (/^resources\/(hulls|turrets)\/[^/]+\/(object\.3ds|meta\.info)$/.test(url)) {
+            const previous=out+url;
+            if (fs.existsSync(previous) && fs.readFileSync(previous).equals(fs.readFileSync(url))) {
+                fs.unlinkSync(previous);
+            }
+            continue;
+        }
         paths.add(url);
     }
 }
-const out = 'extension/';
 const fingerprint=createHash('sha256');
 for (const url of paths) {
     const file = decodeURIComponent(url);
@@ -26,6 +35,16 @@ for (const url of paths) {
 }
 
 buildTanks(out,rules);
+for (const group of Object.values(rules)) {
+    const source=group['object.3ds'];
+    if (!source || !/^resources\/(hulls|turrets)\//.test(source)) continue;
+    const base=source.slice(0,-'object.3ds'.length);
+    delete group['object.3ds'];
+    group['object.a3d']=base+'object.a3d';
+    group['meta.info']=base+'a3d.info';
+}
+for(const file of ['assets/icon.png','LICENSE']) fs.copyFileSync(file,out+path.basename(file));
+
 
 // Static classic script for MAIN at document_start. Scope each module separately.
 const modules = ['cache','images','uv','cliffs','house','materials','pairs','atlas','resources','preview','labels','inspector','index'];
@@ -47,7 +66,7 @@ fs.writeFileSync(out + 'main.js',bundle);
 for (const file of ['bridge.js','labels.js','popup.html','popup.js']) fs.copyFileSync('src/'+file,out+file);
 const matches = ['https://tankionline.com/play*','https://*.tankionline.com/browser-public/*','https://*.tankionline.com/play/*'];
 const config = {
-    action:{default_popup:'popup.html'}, permissions:['storage'],
+    icons:{512:'icon.png'}, action:{default_popup:'popup.html',default_icon:'icon.png'}, permissions:['storage'],
     manifest_version:3, name:'PixelPast', version:JSON.parse(fs.readFileSync('package.json')).version,
     description:'Классические текстуры для Танков Онлайн',
     content_scripts:['MAIN','ISOLATED'].map(world=>({
@@ -57,4 +76,4 @@ const config = {
     web_accessible_resources:[{resources:['resources/*'],matches:['https://*.tankionline.com/*']}]
 };
 fs.writeFileSync(out+'manifest.json', JSON.stringify(config,null,2));
-console.log(paths.size,'local files packaged');
+console.log('Built PixelPast',config.version);

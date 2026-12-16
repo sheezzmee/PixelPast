@@ -345,12 +345,7 @@ for(const tag of [4,2,3,5]) {
     offset=end;
 }
 assert.equal(offset,a3d.length);
-const legacyPage={Response,document:{baseURI:base},fetch:async()=>new Response('original')};
-new Resources(legacyPage,rules,materials,async path=>Uint8Array.from(fs.readFileSync(path)).buffer,
-    'test',Promise.resolve(new Set(['tankA3d'])));
-assert.deepEqual(Buffer.from(await (await legacyPage.fetch(new URL('object.3ds',shaftUrl))).arrayBuffer()),
-    fs.readFileSync('resources/turrets/shaft/object.3ds'));
-console.log('Shaft A3D chunks, vertex streams, face indices, nodes and 3DS fallback passed');
+console.log('Shaft A3D chunks, vertex streams, face indices and nodes passed');
 
 import {inspectAddress} from './src/inspector.js';
 import {previewFaces} from './src/preview.js';
