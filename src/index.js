@@ -2,12 +2,17 @@ import Resources from './resources.js';
 
 // The two document_start scripts can run in either order.
 const nativeFetch = window.fetch.bind(window);
+const disabled=new Set();
 const root = new Promise(resolve => {
     function receive(event) {
-        if (!/^chrome-extension:\/\/[a-p]{32}\/$/.test(event.detail)) return;
+        let config;
+        try {config=JSON.parse(event.detail);} catch {return;}
+        if (!Array.isArray(config?.disabled)) return;
+        if (!/^chrome-extension:\/\/[a-p]{32}\/$/.test(config.root)) return;
         window.removeEventListener('pixelpast:root', receive);
         clearTimeout(timer);
-        resolve(event.detail);
+        for (const key of config.disabled) disabled.add(key);
+        resolve(config.root);
     }
     const timer = setTimeout(() => resolve(null), 3000);
     window.addEventListener('pixelpast:root', receive);
@@ -36,4 +41,4 @@ async function load(path) {
     if (cache.size > 64) cache.delete(cache.keys().next().value);
     return result;
 }
-new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load);
+new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load, PIXELPAST_REVISION,root.then(()=>disabled));

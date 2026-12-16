@@ -24,12 +24,21 @@ try {
         const model=await fetch('/'+prefix+'/123/object.3ds');
         if ((await model.arrayBuffer()).byteLength!==size) throw Error(prefix);
     }
+    let renders=0;
+    const encode=OffscreenCanvas.prototype.convertToBlob;
+    OffscreenCanvas.prototype.convertToBlob=function(...args){renders++;return encode.apply(this,args)};
     const url='/0/1/2/3/4/';
     await fetch(url+'map.bin');
     const blob=await (await fetch(url+'atlas.webp')).blob();
     const ctx=new OffscreenCanvas(32,32).getContext('2d');
     ctx.drawImage(await createImageBitmap(blob),0,0);
     const pixel=x=>ctx.getImageData(x,10,1,1).data.join(',');
+    await fetch(url+'atlas.webp');
+    if(renders!==1) throw Error('Repeated atlas rendered '+renders+' times');
+    const changed='/0/1/2/3/5/';
+    await fetch(changed+'map.bin');
+    await fetch(changed+'atlas.webp');
+    if(renders!==2) throw Error('Stale atlas');
     const ok=pixel(10)!=='255,0,255,255' && pixel(25)==='255,0,255,255';
     document.body.textContent=[ok?'PASSED':'FAILED',pixel(10),pixel(25)].join(' ');
 } catch(error) { document.body.textContent=String(error); }

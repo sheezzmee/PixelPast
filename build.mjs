@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -14,15 +15,17 @@ for (const group of Object.values(rules)) {
     }
 }
 const out = 'extension/';
+const fingerprint=createHash('sha256');
 for (const url of paths) {
     const file = decodeURIComponent(url);
     if (!file.startsWith('resources/') || file.includes('..')) throw Error(file);
     fs.mkdirSync(path.dirname(out + file), {recursive:true});
+    fingerprint.update(file).update(fs.readFileSync(file));
     fs.copyFileSync(file, out + file);
 }
 
 // Static classic script for MAIN at document_start. Scope each module separately.
-const modules = ['images','uv','cliffs','house','materials','pairs','atlas','resources','index'];
+const modules = ['cache','images','uv','cliffs','house','materials','pairs','atlas','resources','index'];
 let bundle = "(() => { 'use strict';\n" +
     'const PIXELPAST_FILES=' + JSON.stringify(rules) + ';\n' +
     'const PIXELPAST_MATERIALS=' + JSON.stringify(materials) + ';\n';
@@ -34,11 +37,14 @@ for (const name of modules) {
     bundle += 'const ' + exports + '=(()=>{\n' + body + '\nreturn ' + exports + ';})();\n';
 }
 bundle += '})();';
+const revision=fingerprint.update(bundle).digest('hex');
+bundle=bundle.replace('PIXELPAST_REVISION',JSON.stringify(revision));
 new vm.Script(bundle);
 fs.writeFileSync(out + 'main.js',bundle);
-fs.copyFileSync('src/bridge.js',out + 'bridge.js');
+for (const file of ['bridge.js','popup.html','popup.js']) fs.copyFileSync('src/'+file,out+file);
 const matches = ['https://tankionline.com/play*','https://*.tankionline.com/browser-public/*','https://*.tankionline.com/play/*'];
 const config = {
+    action:{default_popup:'popup.html'}, permissions:['storage'],
     manifest_version:3, name:'PixelPast', version:JSON.parse(fs.readFileSync('package.json')).version,
     description:'Классические текстуры для Танков Онлайн',
     content_scripts:['MAIN','ISOLATED'].map(world=>({

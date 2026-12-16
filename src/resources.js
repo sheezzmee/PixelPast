@@ -32,7 +32,7 @@ async function read(promise, signal) {
 }
 
 export default class Resources {
-    constructor(page, files, materials, load) {
+    constructor(page, files, materials, load, revision='dev', disabled) {
         const registry = new MeshRegistry(materials);
         const pairs=new Pairs(materials);
         const maps = new Map();
@@ -120,7 +120,7 @@ export default class Resources {
                                 const limit=new Promise(resolve=>setTimeout(resolve,1500));
                                 await read(Promise.race([ready,limit]),signal);
                             }
-                            return await overlay(page,response,layout,materials.images,registry,pairs,signal,load);
+                            return await overlay(page,response,layout,materials.images,registry,pairs,signal,load,[revision,mapKey,file]);
                         } catch (error) {
                             signal?.throwIfAborted();
                             console.warn('[PixelPast]',file,error);
@@ -128,6 +128,11 @@ export default class Resources {
                         }
                     }
                     const group = files[key];
+                    const part=group?.['object.3ds']?.match(/^resources\/((?:hulls|turrets)\/[^/]+)\//)?.[1];
+                    if (part && disabled) {
+                        const excluded=await disabled;
+                        if (excluded.has('*') || excluded.has(part)) return originalFetch(input,init);
+                    }
                     if (file==='object.3ds' || /^lightmap.*\.(webp|ktx2?)$/i.test(file)) {
                         console.debug('[PixelPast]', key, file, group?.[file] ?? 'original');
                     }

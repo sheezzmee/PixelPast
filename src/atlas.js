@@ -1,3 +1,4 @@
+import {atlasKey, cachedAtlas, saveAtlas} from './cache.js';
 import {lookup} from './uv.js';
 import {decodeImage} from './images.js';
 import {material, render} from './materials.js';
@@ -101,14 +102,28 @@ export function extendEdges(ctx,{x,y,w,h},n) {
     ctx.putImageData(patch,x-n,y-n);
 }
 
-export async function overlay(page, response, layout, images, registry, pairs, signal, load) {
+export async function overlay(page, response, layout, images, registry, pairs, signal, load, identity) {
     if (!response.ok || response.status===206) return response;
     const {width,height}=layout;
     if(width*height>33554432) return response;
     const meshes=await registry.snapshot();
     const targets=planAtlas(layout,images,pairs,meshes);
     if (!targets.some(item=>item.entry)) return response;
-    const source=await decodeImage(await response.clone().arrayBuffer());
+    const bytes=await response.clone().arrayBuffer();
+    let cacheKey;
+    try {
+        const plan=targets.map(({rect,paired,margin})=>[rect,paired,margin,lookup(meshes,rect.key)]);
+        cacheKey=await atlasKey([identity,width,height],plan,bytes);
+        if (cacheKey) {
+            const hit=await Promise.race([cachedAtlas(cacheKey),new Promise(resolve=>setTimeout(resolve,300))]);
+            signal?.throwIfAborted();
+            if (hit) {
+                console.debug('[PixelPast] atlas cache hit',identity[1]);
+                return new page.Response(hit,{headers:{'Content-Type':hit.type}});
+            }
+        }
+    } catch { signal?.throwIfAborted(); }
+    const source=await decodeImage(bytes);
     let canvas,ctx;
     try {
         signal?.throwIfAborted();
@@ -152,6 +167,7 @@ export async function overlay(page, response, layout, images, registry, pairs, s
     const blob=await canvas.convertToBlob({type:'image/png'});
     signal?.throwIfAborted();
     if(!blob.size || ctx.isContextLost?.()) return response;
+    if (!counts.skipped) saveAtlas(cacheKey,blob).catch(()=>{});
     console.debug('[PixelPast]', JSON.stringify(counts));
     return new page.Response(blob,{headers:{'Content-Type':blob.type}});
 }

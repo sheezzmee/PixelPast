@@ -54,5 +54,7 @@ module.exports.materials = function materials() {
             if (/\.3ds$/i.test(name)) models[(dir+'/'+name).toLowerCase()] = data.toString('base64');
         }
     }
+    const tower='industrialelements/tower.3ds';
+    models[tower]=require('./tower.cjs')(Buffer.from(models[tower],'base64')).toString('base64');
     return {images, models, libraries};
 };

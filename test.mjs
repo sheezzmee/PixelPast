@@ -286,3 +286,19 @@ for (const name of files) {
     assert.deepEqual(Buffer.from(await response.arrayBuffer()),fs.readFileSync('resources/turrets/shaft/'+name));
 }
 console.log('Shaft CDN URL and all three replacements passed');
+
+const lattice=Uint8Array.from(Buffer.from(materials.models['industrialelements/tower.3ds'],'base64'));
+await validateResource('tower.3ds',lattice.buffer);
+const towerFaces=triangles(lattice.buffer);
+assert.equal(towerFaces.length,24+4*34*4);
+assert.ok(towerFaces.every(face=>face.every(v=>v.point.split(',').every(n=>Number.isFinite(+n)))));
+console.log('Tower truss geometry passed');
+
+for(const key of ['*','turrets/shaft']) {
+    const nativePage={Response,document:{baseURI:base},fetch:async()=>new Response('original')};
+    new Resources(nativePage,rules,materials,async()=>assert.fail('unexpected replacement'),'test',Promise.resolve(new Set([key])));
+    for(const file of [...files,'object.a3d']) {
+        assert.equal(await (await nativePage.fetch(new URL(file,shaftUrl))).text(),'original');
+    }
+}
+console.log('Native tank and individual model fallback passed');
