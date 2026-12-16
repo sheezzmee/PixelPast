@@ -12,7 +12,7 @@ const config = JSON.parse(fs.readFileSync(ext+'/manifest.json'));
 for (const item of [...config.content_scripts,...config.web_accessible_resources])
     item.matches=['http://127.0.0.1/*'];
 fs.writeFileSync(ext+'/manifest.json',JSON.stringify(config));
-const fixtures=['turrets/twins','turrets/shaft','hulls/wasp','hulls/hunter'].map(dir=>{
+const fixtures=['turrets/twins','hulls/wasp','hulls/hunter'].map(dir=>{
     const root='resources/'+dir+'/';
     const id=BigInt(JSON.parse(fs.readFileSync(root+'meta.json')).id);
     const prefix=[id>>32n,id>>16n&65535n,id>>8n&255n,id&255n].map(n=>n.toString(8)).join('/');
@@ -24,6 +24,13 @@ try {
         const model=await fetch('/'+prefix+'/123/object.3ds');
         if ((await model.arrayBuffer()).byteLength!==size) throw Error(prefix);
     }
+    const shaft='/622/21305/321/374/31656243507077/';
+    const info=await (await fetch(shaft+'meta.info')).json();
+    const modelInfo=info.find(item=>item.name==='object.a3d');
+    const bytes=await (await fetch(shaft+'object.a3d')).arrayBuffer();
+    if (new DataView(bytes).getUint32(0)!==0x41334400 || bytes.byteLength!==modelInfo.size ||
+        info.some(item=>item.name==='object.3ds')) throw Error('Shaft A3D');
+    if (!(await fetch(shaft+'lightmap.webp')).ok) throw Error('Shaft lightmap');
     let renders=0;
     const encode=OffscreenCanvas.prototype.convertToBlob;
     OffscreenCanvas.prototype.convertToBlob=function(...args){renders++;return encode.apply(this,args)};

@@ -1,0 +1,102 @@
+// Only the legacy Shaft export is supported. Positions in this 3DS are
+// already in model space. Helper pivots come from each local frame.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+
+const join=Buffer.concat;
+function numbers(values,size,method) {
+    const b=Buffer.alloc(size*values.length);
+    values.forEach((v,i)=>{assert(Number.isFinite(v)); b[method](v,i*size)});
+    return b;
+}
+const ints=(...v)=>numbers(v,4,'writeUInt32LE');
+const floats=(...v)=>numbers(v,4,'writeFloatLE');
+const aligned=b=>join([b,Buffer.alloc((4-b.length%4)%4)]);
+const text=s=>join([ints(Buffer.byteLength(s)),aligned(Buffer.from(s))]);
+const chunk=(tag,body)=>join([ints(tag,body.length),body]);
+
+function parse(b) {
+    const objects=[];
+    const vector=(p,n)=>Array.from({length:n},(_,i)=>b.readFloatLE(p+i*4));
+    function walk(start,end,obj) {
+        for(let i=start;i<end;) {
+            const tag=b.readUInt16LE(i), next=i+b.readUInt32LE(i+2), p=i+6;
+            assert(next>p && next<=end);
+            if ([0x4d4d,0x3d3d,0x4100].includes(tag)) walk(p,next,obj);
+            if (tag===0x4000) {
+                const zero=b.indexOf(0,p);
+                assert(zero>p && zero<next);
+                const item={name:b.toString('ascii',p,zero)};
+                walk(zero+1,next,item);
+                objects.push(item);
+            }
+            if (tag===0x4160) obj.origin=vector(p+36,3);
+            if (tag===0x4110 || tag===0x4140) {
+                const size=tag===0x4110?3:2;
+                obj[size===3?'xyz':'uv']=Array.from({length:b.readUInt16LE(p)},(_,j)=>vector(p+2+size*4*j,size));
+            }
+            if (tag===0x4120) {
+                obj.faces=Array.from({length:b.readUInt16LE(p)},(_,j)=>
+                    [0,2,4].map(k=>b.readUInt16LE(p+2+j*8+k)));
+            }
+            i=next;
+        }
+    }
+    walk(0,b.length);
+    assert.deepEqual(objects.map(o=>o.name),['turret','laser','Box04','Box03','Box02','Box01','fmnt','muzzle01']);
+    return objects;
+}
+
+const sub=(a,b)=>a.map((v,i)=>v-b[i]);
+const add=(a,b)=>a.map((v,i)=>v+b[i]);
+const unit=v=>Math.hypot(...v)<1e-10?[0,0,1]:v.map(n=>n/Math.hypot(...v));
+function mesh({origin,xyz,faces,uv}) {
+    const points=xyz.map(p=>sub(p,origin));
+    assert.equal(points.length,uv.length);
+    const normals=points.map(()=>[0,0,0]);
+    const welded=new Map();
+    const keys=points.map(p=>p.map(x=>Math.round(x*1000)).join(','));
+    for (const [a,b,c] of faces) {
+        const [x,y,z]=sub(points[b],points[a]),[i,j,k]=sub(points[c],points[a]);
+        const normal=unit([y*k-z*j,z*i-x*k,x*j-y*i]);
+        for (const index of [a,b,c]) {
+            normals[index]=add(normals[index],normal);
+            const key=keys[index];
+            welded.set(key,add(welded.get(key)??[0,0,0],normal));
+        }
+    }
+    const bounds=[Math.min,Math.max].flatMap(fn=>[0,1,2].map(i=>fn(...points.map(p=>p[i]))));
+    const radius=Math.max(...points.map(p=>Math.hypot(...p)));
+    const smooth=keys.map((key,i)=>unit(welded.get(key)??normals[i]));
+    const indices=faces.flat();
+    return join([ints(0),floats(...bounds,radius),ints(points.length,4),
+        ints(1),floats(...points.flat()),ints(3),floats(...normals.map(unit).flat()),
+        ints(2),floats(...uv.flatMap(([u,v])=>[u,1-v])),ints(6),floats(...smooth.flat()),
+        ints(1,indices.length),aligned(numbers(indices,2,'writeUInt16LE'))]);
+}
+
+export function convertShaft(source) {
+    const objects=parse(source);
+    const geometry=objects.filter(o=>o.name==='turret'||o.name.startsWith('Box'));
+    const materials=chunk(4,join([ints(2),text('tank_2j'),floats(.6,.6,.6),text('lightmap.webp'),
+        text('Default'),floats(.7,.7,.7),text('')]));
+    const meshes=chunk(2,join([ints(geometry.length),...geometry.map(mesh)]));
+    const nodes=chunk(3,join([ints(objects.length),...objects.map(o=>join([
+        text(o.name),floats(...o.origin,0,0,0,1,1,1,1)])),
+        ints(...objects.map((_,i)=>i?0:0xffffffff))]));
+    const links=chunk(5,join([ints(geometry.length),...geometry.map((o,i)=>
+        i?ints(i,objects.indexOf(o),0):ints(i,0,1,0))]));
+    const body=join([materials,meshes,nodes,links]);
+    return join([Buffer.from('A3D\0'),ints(3,1,body.length),body]);
+}
+
+export function buildShaft(out) {
+    const base='resources/turrets/shaft/';
+    const model=convertShaft(fs.readFileSync(base+'object.3ds'));
+    const meta=JSON.parse(fs.readFileSync(base+'meta.info')).filter(o=>o.name==='lightmap.webp');
+    meta.push({name:'object.a3d',size:model.length,md5:createHash('md5').update(model).digest('hex')});
+    fs.writeFileSync(out+base+'object.a3d',model);
+    fs.writeFileSync(out+base+'a3d.info',JSON.stringify(meta));
+    console.log('Shaft A3D v3',model.length,'bytes');
+}

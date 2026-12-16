@@ -302,3 +302,52 @@ for(const key of ['*','turrets/shaft']) {
     }
 }
 console.log('Native tank and individual model fallback passed');
+
+import {convertShaft} from './shaft.mjs';
+const a3d=convertShaft(fs.readFileSync('resources/turrets/shaft/object.3ds'));
+await validateResource('object.a3d',Uint8Array.from(a3d).buffer);
+await assert.rejects(validateResource('object.a3d',a3d.subarray(0,-1)));
+let offset=16;
+for(const tag of [4,2,3,5]) {
+    assert.equal(a3d.readUInt32LE(offset),tag);
+    const end=offset+8+a3d.readUInt32LE(offset+4);
+    let pos=offset+8;
+    const int=()=>{pos+=4;return a3d.readUInt32LE(pos-4)};
+    assert.equal(int(),({4:2,2:5,3:8,5:5})[tag]);
+    if(tag===2) {
+        for(let i=0;i<5;i++) {
+            pos+=32;
+            const vertices=int();
+            assert.equal(vertices,i?26:324);
+            assert.equal(int(),4);
+            for(const attr of [1,3,2,6]) {
+                assert.equal(int(),attr);
+                for(let j=0;j<vertices*(attr===2?2:3);j++,pos+=4)
+                    assert.ok(Number.isFinite(a3d.readFloatLE(pos)));
+            }
+            assert.equal(int(),1);
+            const indices=int();
+            assert.equal(indices,i?36:534);
+            for(let j=0;j<indices;j++,pos+=2) assert.ok(a3d.readUInt16LE(pos)<vertices);
+            pos=(pos+3)&~3;
+        }
+        assert.equal(pos,end);
+    }
+    if(tag===3) {
+        for(const name of ['turret','laser','Box04','Box03','Box02','Box01','fmnt','muzzle01']) {
+            const len=int();
+            assert.equal(a3d.toString('ascii',pos,pos+len),name);
+            pos+=((len+3)&~3)+40;
+        }
+        assert.equal(int(),0xffffffff);
+        while(pos<end) assert.equal(int(),0);
+    }
+    offset=end;
+}
+assert.equal(offset,a3d.length);
+const legacyPage={Response,document:{baseURI:base},fetch:async()=>new Response('original')};
+new Resources(legacyPage,rules,materials,async path=>Uint8Array.from(fs.readFileSync(path)).buffer,
+    'test',Promise.resolve(new Set(['shaftA3d'])));
+assert.deepEqual(Buffer.from(await (await legacyPage.fetch(new URL('object.3ds',shaftUrl))).arrayBuffer()),
+    fs.readFileSync('resources/turrets/shaft/object.3ds'));
+console.log('Shaft A3D chunks, vertex streams, face indices, nodes and 3DS fallback passed');

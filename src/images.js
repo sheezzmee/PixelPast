@@ -28,6 +28,12 @@ export async function validateResource(file, bytes) {
     const b = new Uint8Array(bytes);
     if (/\.3ds$/i.test(file) && (b.length<6 || b[0]!==77 || b[1]!==77 ||
         new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(2,true)!==b.length)) throw Error('Invalid 3DS');
+    if (file==='object.a3d') {
+        const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
+        if (b.length<16 || view.getUint32(0)!==0x41334400 ||
+            view.getUint32(4,true)!==3 || view.getUint32(12,true)!==b.length-16)
+            throw Error('Invalid A3D');
+    }
     if (file==='meta.info') {
         if (!Array.isArray(JSON.parse(new TextDecoder().decode(b)))) throw Error('Invalid metadata');
         return 'application/json';

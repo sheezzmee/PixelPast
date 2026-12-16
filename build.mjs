@@ -1,3 +1,4 @@
+import {buildShaft} from './shaft.mjs';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,8 @@ for (const url of paths) {
     fingerprint.update(file).update(fs.readFileSync(file));
     fs.copyFileSync(file, out + file);
 }
+
+buildShaft(out);
 
 // Static classic script for MAIN at document_start. Scope each module separately.
 const modules = ['cache','images','uv','cliffs','house','materials','pairs','atlas','resources','index'];
