@@ -23,6 +23,13 @@ const fixtures=['turrets','hulls'].flatMap(type=>fs.readdirSync('resources/'+typ
 });
 const page = `<!doctype html><meta charset="utf-8"><body><img src="/hold">Waiting<script type="module">
 try {
+    if (${process.env.PIXELPAST_CDN_TEST==='1'}) {
+        const vulcan='https://s.eu.tankionline.com/622/107753/242/303/31656243506460/';
+        const meta=await (await fetch(vulcan+'meta.info')).json();
+        const model=await (await fetch(vulcan+'object.a3d')).arrayBuffer();
+        if(model.byteLength!==12588 || !meta.some(x=>x.md5==='53c78ce96325437c190c59ed588b61c7'))
+            throw Error('Vulcan CDN substitution');
+    }
     for (const [prefix,size] of ${JSON.stringify(fixtures)}) {
         const url='/'+prefix+'/123/';
         const info=await (await fetch(url+'meta.info')).json();
@@ -98,7 +105,7 @@ try {
 await fetch("/done");</script>`;
 let hold;
 const server=http.createServer((req,res)=>{
-    if(req.url==='/hold') { hold=res; setTimeout(()=>res.end(),8000).unref(); return; }
+    if(req.url==='/hold') { hold=res; setTimeout(()=>res.end(),20000).unref(); return; }
     if(req.url==='/done') {hold?.end();return res.end();}
     if(req.url==='/') return res.end(page);
     if(req.url.endsWith('map.bin')) return res.end(Buffer.concat([
