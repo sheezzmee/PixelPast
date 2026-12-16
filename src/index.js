@@ -1,24 +1,44 @@
-import Resources from './resources.js'
-import { replaceHTML, addStyle } from './utils.js';
-import packageJSON from '../package.json'
+import Resources from './resources.js';
 
-switch (location.href) {
-    case 'https://tankionline.com/ru/':
-    case 'https://tankionline.com/ru/#':
-        replaceHTML(
-            `${packageJSON.usercontent}/website/tankionline.com.ru.html`,
-            `${packageJSON.usercontent}/website/css/style_ru.css`
-        );
-        break;
+// The two document_start scripts can run in either order.
+const nativeFetch = window.fetch.bind(window);
+const disabled=new Set();
+const root = new Promise(resolve => {
+    function receive(event) {
+        let config;
+        try {config=JSON.parse(event.detail);} catch {return;}
+        if (!Array.isArray(config?.disabled)) return;
+        if (!/^chrome-extension:\/\/[a-p]{32}\/$/.test(config.root)) return;
+        window.removeEventListener('pixelpast:root', receive);
+        clearTimeout(timer);
+        for (const key of config.disabled) disabled.add(key);
+        resolve(config.root);
+    }
+    const timer = setTimeout(() => resolve(null), 3000);
+    window.addEventListener('pixelpast:root', receive);
+    window.dispatchEvent(new Event('pixelpast:ready'));
+});
 
-    case 'https://tankionline.com/en/':
-    case 'https://tankionline.com/en/#':
-        replaceHTML(
-            `${packageJSON.usercontent}/website/tankionline.com.en.html`,
-            `${packageJSON.usercontent}/website/css/style.css`
-        );
-        break;
-    
-    default:
-        unsafeWindow.pixelPast = new Resources;
+// Share reads between simultaneous atlases. Bound retained compressed data.
+const cache = new Map();
+async function load(path) {
+    const base = await root;
+    if (!base) throw Error('PixelPast extension unavailable');
+    if (!cache.has(path)) {
+        const pending = nativeFetch(base + path, {credentials:'omit',signal:AbortSignal.timeout(5000)})
+            .then(response => {
+                if (!response.ok) throw Error(path);
+                return response.arrayBuffer();
+            });
+        cache.set(path,pending);
+        pending.catch(() => {
+            if (cache.get(path) === pending) cache.delete(path);
+        });
+    }
+    const result = cache.get(path);
+    cache.delete(path);
+    cache.set(path,result);
+    if (cache.size > 64) cache.delete(cache.keys().next().value);
+    return result;
 }
+new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load, PIXELPAST_REVISION,root.then(()=>disabled));
