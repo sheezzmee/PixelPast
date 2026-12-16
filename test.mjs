@@ -17,7 +17,7 @@ for (const [key, group] of Object.entries(rules)) {
         count++;
     }
 }
-assert.equal(count, 128);
+assert.equal(count, 131);
 const calls = [];
 let fail = false;
 const page = {Response, document: {baseURI: base}, fetch(input, init) {
@@ -277,3 +277,12 @@ for (const name of ['Promotion','Promotion Winter']) {
     }
 }
 console.log('Shaft metadata, Wasp and Hunter face groups, summer and winter billboards passed');
+
+const shaftUrl = new URL('https://s.eu.tankionline.com/622/21305/321/374/31656243507077/meta.info');
+assert.equal(resourceKey(shaftUrl).key,'1727160242684');
+assert.deepEqual(rules['1727160242684'],rules['5009613']);
+for (const name of files) {
+    const response = await page.fetch(new URL(name,shaftUrl));
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),fs.readFileSync('resources/turrets/shaft/'+name));
+}
+console.log('Shaft CDN URL and all three replacements passed');
