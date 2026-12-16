@@ -12,6 +12,8 @@ const config = JSON.parse(fs.readFileSync(ext+'/manifest.json'));
 for (const item of [...config.content_scripts,...config.web_accessible_resources])
     item.matches=['http://127.0.0.1/*'];
 fs.writeFileSync(ext+'/manifest.json',JSON.stringify(config));
+// Drive the same storage setting as the popup in the temporary test profile.
+fs.appendFileSync(ext+'/bridge.js', "\nwindow.addEventListener('test-inspector',e=>chrome.storage.local.set({inspector:e.detail}));");
 const fixtures=['turrets','hulls'].flatMap(type=>fs.readdirSync('resources/'+type,{withFileTypes:true})
     .filter(entry=>entry.isDirectory()).map(entry=>type+'/'+entry.name)).map(dir=>{
     const root='resources/'+dir+'/';
@@ -19,7 +21,7 @@ const fixtures=['turrets','hulls'].flatMap(type=>fs.readdirSync('resources/'+typ
     const prefix=[id>>32n,id>>16n&65535n,id>>8n&255n,id&255n].map(n=>n.toString(8)).join('/');
     return [prefix,fs.statSync(ext+'/'+root+'object.a3d').size];
 });
-const page = `<!doctype html><body><img src="/hold">Waiting<script type="module">
+const page = `<!doctype html><meta charset="utf-8"><body><img src="/hold">Waiting<script type="module">
 try {
     for (const [prefix,size] of ${JSON.stringify(fixtures)}) {
         const url='/'+prefix+'/123/';
@@ -29,13 +31,52 @@ try {
         if (!(await fetch(url+'lightmap.webp')).ok) throw Error(prefix);
         if ((await model.arrayBuffer()).byteLength!==size) throw Error(prefix);
     }
-    const shaft='/622/21305/321/374/31656243507077/';
+    const toggle=async detail=>{
+        window.dispatchEvent(new CustomEvent('test-inspector',{detail}));
+        for(let i=0;i<80;i++) {
+            if(Boolean(document.querySelector('#pixelpast-inspector'))===detail) return;
+            await new Promise(resolve=>setTimeout(resolve,30));
+        }
+        throw Error('Inspector toggle');
+    };
+    await toggle(true);
+    const inspector=document.querySelector('#pixelpast-inspector').shadowRoot;
+    const shaft='https://s.eu.tankionline.com/622/21305/321/374/31656243507077/';
     const info=await (await fetch(shaft+'meta.info')).json();
     const modelInfo=info.find(item=>item.name==='object.a3d');
     const bytes=await (await fetch(shaft+'object.a3d')).arrayBuffer();
     if (new DataView(bytes).getUint32(0)!==0x41334400 || bytes.byteLength!==modelInfo.size ||
         info.some(item=>item.name==='object.3ds')) throw Error('Shaft A3D');
     if (!(await fetch(shaft+'lightmap.webp')).ok) throw Error('Shaft lightmap');
+    const waitFor=async fn=>{
+        for(let i=0;i<80;i++) {
+            if(fn()) return;
+            await new Promise(resolve=>setTimeout(resolve,30));
+        }
+        throw Error('Inspector timeout '+inspector.textContent.slice(-200));
+    };
+    await waitFor(()=>inspector.querySelector('canvas'));
+    if(!inspector.querySelector('section').textContent.includes('Шафт')) throw Error('Name '+inspector.querySelector('section').textContent);
+    const picker=inspector.querySelector('main select');
+    picker.value='lightmap.webp';
+    picker.dispatchEvent(new Event('change'));
+    await waitFor(()=>inspector.querySelector('img')?.naturalWidth);
+    const link=inspector.querySelector('footer input');
+    if(link.value!==shaft+'meta.info') throw Error('Link');
+    let copied='';
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{copied=text}}});
+    inspector.querySelector('footer button').click();
+    if(copied!==link.value) throw Error('Copy');
+    const query=inspector.querySelector('nav input');
+    query.value='no-match';
+    query.dispatchEvent(new Event('input'));
+    if(inspector.querySelector('section button')) throw Error('Filter');
+    query.value='';
+    query.dispatchEvent(new Event('input'));
+    inspector.querySelector('header button').click();
+    await waitFor(()=>!inspector.querySelector('section button'));
+    await toggle(false);
+    if(document.querySelector('#pixelpast-inspector')) throw Error('Disable');
     let renders=0;
     const encode=OffscreenCanvas.prototype.convertToBlob;
     OffscreenCanvas.prototype.convertToBlob=function(...args){renders++;return encode.apply(this,args)};

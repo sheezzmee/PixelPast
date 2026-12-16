@@ -1,6 +1,6 @@
 // Use 3DS face indices and vertex positions, never UV bounding boxes.
 // Matching by 3D position also tolerates split seams and reordered vertices.
-export function triangles(buffer) {
+export function triangles(buffer,preview=false) {
     const d = new DataView(buffer);
     const word = p => d.getUint16(p, true);
     const real = p => d.getFloat32(p, true);
@@ -23,7 +23,7 @@ export function triangles(buffer) {
                     for (const indices of m.faces) {
                         const tri = indices.map(i => ({point:m.xyz[i], uv:m.uv[i]}));
                         if (tri.some(v => !v.point || !v.uv)) throw Error('3DS index');
-                        if (tri.every(v => v.uv.every(x => x >= -0.002 && x <= 1.002)))
+                        if (preview || tri.every(v => v.uv.every(x => x >= -0.002 && x <= 1.002)))
                             result.push(tri);
                     }
                 }

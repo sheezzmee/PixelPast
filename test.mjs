@@ -351,3 +351,20 @@ new Resources(legacyPage,rules,materials,async path=>Uint8Array.from(fs.readFile
 assert.deepEqual(Buffer.from(await (await legacyPage.fetch(new URL('object.3ds',shaftUrl))).arrayBuffer()),
     fs.readFileSync('resources/turrets/shaft/object.3ds'));
 console.log('Shaft A3D chunks, vertex streams, face indices, nodes and 3DS fallback passed');
+
+import {inspectAddress} from './src/inspector.js';
+import {previewFaces} from './src/preview.js';
+assert.equal(inspectAddress(new Request(shaftUrl+'?random=1#test'),base).meta,shaftUrl.href);
+assert.equal(inspectAddress('https://example.org/1/2/3/4/5/meta.info',base),undefined);
+assert.equal(inspectAddress('https://s.eu.tankionline.com/622/107753/242/303/31656243506460/object.a3d',base).key,'1728991437507');
+let previewCount=0;
+for(const path of new Set(Object.values(rules).map(g=>g['object.3ds']).filter(p=>/^resources\/(hulls|turrets)\//.test(p)))) {
+    const source=fs.readFileSync(path);
+    const faces=previewFaces(Uint8Array.from(source).buffer,'object.3ds');
+    const converted=previewFaces(Uint8Array.from(convertTank(source)).buffer,'object.a3d');
+    assert.equal(faces.length,converted.length);
+    assert.ok(faces.length);
+    previewCount++;
+}
+assert.equal(previewCount,18);
+console.log('Inspector links and 36 mesh previews passed');

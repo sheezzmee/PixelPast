@@ -9,8 +9,13 @@ section{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 label{background:#21343e;padding:5px;border-radius:4px;cursor:pointer}
 input{accent-color:#b1df82;vertical-align:middle}
 output{display:block;color:#b1df82;margin-top:12px}
+#inspector{appearance:none;width:36px;height:20px;border-radius:16px;background:#536872;cursor:pointer}
+#inspector:before{content:"";display:block;width:14px;height:14px;background:white;border-radius:50%;margin:3px}
+#inspector:checked{background:#65983f}#inspector:checked:before{transform:translateX(16px)}
 </style>
 <h1>PixelPast</h1>
+<label style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding:10px">Инспектор ресурсов<input type="checkbox" role="switch" id="inspector"></label>
+<p id="hint">Показывает новые загрузки в окне игры.</p>
 <p>Отметьте модели, для которых нужны старые текстуры. Если пропала обводка, снимите галочку у проблемной модели и перезагрузите игру.</p>
 <label style="display:block"><input type="checkbox" id="native"> Штатные модели всех танков</label>
 <h2>Корпуса</h2><section id="hulls"></section>

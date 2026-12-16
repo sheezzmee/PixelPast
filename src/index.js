@@ -1,3 +1,4 @@
+import {installInspector} from './inspector.js';
 import Resources from './resources.js';
 
 // The two document_start scripts can run in either order.
@@ -42,3 +43,5 @@ async function load(path) {
     return result;
 }
 new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load, PIXELPAST_REVISION,root.then(()=>disabled));
+
+installInspector(window,PIXELPAST_FILES);

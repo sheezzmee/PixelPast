@@ -28,13 +28,13 @@ for (const url of paths) {
 buildTanks(out,rules);
 
 // Static classic script for MAIN at document_start. Scope each module separately.
-const modules = ['cache','images','uv','cliffs','house','materials','pairs','atlas','resources','index'];
+const modules = ['cache','images','uv','cliffs','house','materials','pairs','atlas','resources','preview','labels','inspector','index'];
 let bundle = "(() => { 'use strict';\n" +
     'const PIXELPAST_FILES=' + JSON.stringify(rules) + ';\n' +
     'const PIXELPAST_MATERIALS=' + JSON.stringify(materials) + ';\n';
 for (const name of modules) {
     const code = fs.readFileSync('src/' + name + '.js','utf8');
-    const names = [...code.matchAll(/^export (?:default )?(?:async )?(?:class|function) (\w+)/gm)].map(m=>m[1]);
+    const names = [...code.matchAll(/^export (?:default )?(?:async )?(?:class|function|const) (\w+)/gm)].map(m=>m[1]);
     const body = code.replace(/^import .*$/gm,'').replace(/^export (?:default )?/gm,'');
     const exports = '{' + names.join(',') + '}';
     bundle += 'const ' + exports + '=(()=>{\n' + body + '\nreturn ' + exports + ';})();\n';
@@ -44,7 +44,7 @@ const revision=fingerprint.update(bundle).digest('hex');
 bundle=bundle.replace('PIXELPAST_REVISION',JSON.stringify(revision));
 new vm.Script(bundle);
 fs.writeFileSync(out + 'main.js',bundle);
-for (const file of ['bridge.js','popup.html','popup.js']) fs.copyFileSync('src/'+file,out+file);
+for (const file of ['bridge.js','labels.js','popup.html','popup.js']) fs.copyFileSync('src/'+file,out+file);
 const matches = ['https://tankionline.com/play*','https://*.tankionline.com/browser-public/*','https://*.tankionline.com/play/*'];
 const config = {
     action:{default_popup:'popup.html'}, permissions:['storage'],
