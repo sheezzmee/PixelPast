@@ -8,10 +8,16 @@ import assert from 'node:assert/strict';
 const temp = fs.mkdtempSync(path.join(os.tmpdir(),'pixelpast-'));
 const ext = path.join(temp,'extension');
 const dev=process.env.PIXELPAST_DEV==='1';
-fs.cpSync(dev?'dist/developer-2.6.0':'dist/2.6.0',ext,{recursive:true});
+fs.cpSync(dev?'dist/developer-2.6.1':'dist/2.6.1',ext,{recursive:true});
 // Route the cache through the loopback fixture in the temporary copy only.
 const bundle=ext+'/main.js';
 fs.writeFileSync(bundle,fs.readFileSync(bundle,'utf8').replace('.test(url.origin) ||','.test(url.origin) && url.hostname!=="127.0.0.1" ||'));
+// Delay only two keys in the disposable Developer copy. The real database
+// still determines whether each timed-out read hits or misses.
+if(dev) fs.writeFileSync(bundle,fs.readFileSync(bundle,'utf8').replace(
+    'const lookup=lookupAsset(key);',
+    "const lookup=lookupAsset(key).then(item=>key.includes('/late-')?new Promise(r=>setTimeout(()=>r(item),800)):item);"
+));
 const config = JSON.parse(fs.readFileSync(ext+'/manifest.json'));
 for (const item of [...config.content_scripts,...config.web_accessible_resources])
     item.matches=['http://127.0.0.1/*'];
@@ -85,10 +91,24 @@ try {
         if(i===0) seed.objectStore('files').put({bytes:new TextEncoder().encode('ok').buffer,size:2,time:Date.now(),headers:[]},'fast:'+key);
         else seed.objectStore('files').put({blob:new Blob(['ok']),size:2,time:Date.now(),headers:[]},key);
     }
+    const lateURL='/0/1/2/3/7/late-hit.bin';
+    seed.objectStore('files').put({blob:new Blob(['ok']),size:2,time:Date.now(),headers:[]},
+        location.origin+lateURL+String.fromCharCode(10)+'*/*');
     await new Promise((resolve,reject)=>{seed.oncomplete=resolve;seed.onabort=reject});
-    db.close();
+    const stored=key=>new Promise((resolve,reject)=>{
+        const req=db.transaction('files').objectStore('files').getKey(location.origin+key+String.fromCharCode(10)+'*/*');
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>reject(req.error);
+    });
+    const assetPath='/0/1/2/3/4/sound.ogg';
+    for(let i=0;i<100 && !await stored(assetPath);i++) await new Promise(r=>setTimeout(r,20));
+    if(!await stored(assetPath)) throw Error('Deferred write missing');
     const files=await Promise.all(Array.from({length:32},(_,i)=>fetch('/0/1/2/3/7/test'+i+'.bin').then(r=>r.text())));
     if(files.some(value=>value!=='ok')) throw Error('Batched IDB read '+JSON.stringify(files));
+    if(${dev}) {
+        const late=await Promise.all([lateURL,lateURL.replace('hit','miss')].map(u=>fetch(u).then(r=>r.text())));
+        if(late.some(value=>value!=='server')) throw Error('Timeout fallback');
+    }
     const next=document.createElement('iframe');
     next.src='/second';
     const reopened=new Promise(resolve=>{
@@ -115,6 +135,12 @@ try {
     await fetch(changed+'map.bin');
     await fetch(changed+'atlas.webp');
     if(workers!==2 || await requests()!==2) throw Error('Stale atlas');
+    await Promise.all(['one','two','three'].map(file=>fetch(url+file+'.bin').then(r=>r.text())));
+    if(await (await fetch(url+'one.bin')).text()!=='ok') throw Error('Pending file unavailable');
+    if(await stored(url+'one.bin')) throw Error('Unexpected write during map priority');
+    for(let i=0;i<150 && !await stored(url+'three.bin');i++) await new Promise(r=>setTimeout(r,100));
+    for(const file of ['one','two','three']) if(!await stored(url+file+'.bin')) throw Error('Missing queued file');
+    db.close();
     const cleared=new Promise(resolve=>window.addEventListener('pixelpast:cleared',e=>resolve(e.detail),{once:true}));
     window.dispatchEvent(new Event('pixelpast:clear'));
     if(!await cleared) throw Error('Clear failed');
@@ -132,7 +158,7 @@ try {
         Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{report=text}}});
         copy.click();
         await Promise.resolve();
-        for(const label of ['профиль 3','вытеснено','Атлас · RAM','IDB · ArrayBuffer','IDB · Blob','макс. ключей в транзакции 32','RAM · попадание','Запросы · объединено','IDB · попадание','IDB · промах','Обход · Range','Атлас · кэш','Атлас · worker','Модель · чтение','С последнего запроса map.bin'])
+        for(const label of ['IDB · найдено после таймаута','IDB · нет после таймаута','профиль 4','Пушки · SHA-256','Корпуса · чтение','Припасы · чтение','Гараж · чтение','IDB · пакет записи','вытеснено','Атлас · RAM','IDB · ArrayBuffer','IDB · Blob','макс. ключей в транзакции 32','RAM · попадание','Запросы · объединено','IDB · попадание','IDB · промах','Обход · Range','Атлас · кэш','Атлас · worker','Модель · чтение','С последнего запроса map.bin'])
             if(!report.includes(label)) throw Error('Missing '+label+' '+report);
         if(report.includes('127.0.0.1') || report.includes('sound.ogg') || report.includes('http:')) throw Error('URL in report');
         navigator.clipboard.writeText=async()=>{throw Error('Denied')};
@@ -145,7 +171,7 @@ try {
     document.body.textContent=[ok?'PASSED':'FAILED',pixel(10),pixel(25),bench].join(' ');
 } catch(error) { document.body.textContent=String(error); }
 await fetch("/done",{method:"POST",body:document.body.textContent});</script>`;
-let downloads=0;
+let downloads=0,queuedRequests=0;
 let hold,atlasRequests=0,result='';
 const server=http.createServer((req,res)=>{
     if(req.url==='/storage-bench.js') {
@@ -158,7 +184,7 @@ const server=http.createServer((req,res)=>{
     if(req.url==='/popup.html') {
         res.setHeader('Content-Type','text/html; charset=utf-8');
         return res.end(fs.readFileSync(ext+'/popup.html','utf8').replace('<script src=',
-            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.6.0"})}</script><script src='));
+            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.6.1"})}</script><script src='));
     }
     if(['/popup.js','/labels.js'].includes(req.url)) {
         res.setHeader('Content-Type','text/javascript');
@@ -180,6 +206,8 @@ const server=http.createServer((req,res)=>{
         res.setHeader('content-type','text/html');
         return res.end('<script type="module">parent.postMessage(await (await fetch("/0/1/2/3/4/sound.ogg")).text(),location.origin)</script>');
     }
+    if(/(one|two|three)[.]bin$/.test(req.url)) {queuedRequests++;return res.end('ok')}
+    if(req.url.includes('/late-')) return res.end('server');
     if(req.url==='/count') return res.end(String(atlasRequests));
     if(req.url.endsWith('atlas.webp')) {atlasRequests++;return res.end(fs.readFileSync(temp+'/sample.png'))}
     res.writeHead(404).end();
@@ -208,6 +236,6 @@ server.listen(0,'127.0.0.1',()=>{
         server.close();
         if(!result) console.log(output.slice(0,300));
         try {fs.rmSync(temp,{recursive:true,force:true,maxRetries:8})} catch(error){console.warn(error.message)}
-        console.log('Result',result,atlasRequests);assert.match(result,/^PASSED/);
+        console.log('Result',result,atlasRequests);assert.match(result,/^PASSED/);assert.equal(queuedRequests,3);
     });
 });

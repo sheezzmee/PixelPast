@@ -1,4 +1,4 @@
-import {recentAtlas,keepAtlas} from '../core/asset-cache.js';
+import {recentAtlas,keepAtlas,afterBurst} from '../core/asset-cache.js';
 // This store belongs to the game origin. Only derived atlas images are stored.
 const limit = 256 * 1024 * 1024;
 let connection;
@@ -58,6 +58,8 @@ export async function cachedAtlas(key,width,height) {
 export async function saveAtlas(key,blob,start=generation) {
     if (!key || !blob.size || blob.size>limit || start!==generation) return;
     keepAtlas(key,blob);
+    await new Promise(afterBurst);
+    if(start!==generation) return;
     const db=await database();
     if(start!==generation) return;
     return new Promise((resolve,reject)=>{

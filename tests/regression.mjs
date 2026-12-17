@@ -8,7 +8,7 @@ import {planAtlas} from '../src/maps/atlas.js';
 import {atlasKey} from '../src/maps/cache.js';
 
 const rules=manifest(),materials=manifest.materials();
-const dir='dist/2.6.0/';
+const dir='dist/2.6.1/';
 const read=path=>Uint8Array.from(fs.readFileSync(dir+decodeURIComponent(path))).buffer;
 const profiles=[];
 for(const type of ['hulls','turrets']) for(const [name,entry] of Object.entries(manifest.catalog[type])) {
@@ -81,11 +81,11 @@ let alarm,badge,tag;
 const noop={addListener(){}};
 vm.runInNewContext(fs.readFileSync(dir+'update.js','utf8'),{
     AbortSignal,fetch:async()=>Response.json({tag_name:tag}),
-    chrome:{runtime:{getManifest:()=>({version:'2.6.0'}),onInstalled:noop,onStartup:noop},
+    chrome:{runtime:{getManifest:()=>({version:'2.6.1'}),onInstalled:noop,onStartup:noop},
         storage:{local:{set(){}}},alarms:{onAlarm:{addListener:fn=>alarm=fn}},
         action:{setBadgeText:({text})=>badge=text,setTitle(){}}}
 });
-for(const version of ['v2.10.0','v2.6.0','v2.3.8','v3.0.0-beta']) {
+for(const version of ['v2.10.0','v2.6.1','v2.3.8','v3.0.0-beta']) {
     tag=version;
     await alarm({name:'release'});
     assert.equal(badge,tag==='v2.10.0'?'NEW':'');
@@ -118,7 +118,16 @@ ram.clear();
 assert.equal(ram.size,0);
 console.log('RAM eviction and clear passed');
 
-import {warmAssets,assetFetch,policyFor,configureCache} from '../src/core/asset-cache.js';
+import {warmAssets,assetFetch,policyFor,configureCache,ReadDeadline} from '../src/core/asset-cache.js';
+const deadline=new ReadDeadline();
+assert.equal(deadline.limit(false),150);
+assert.equal(deadline.limit(true),300);
+deadline.sample(190);
+assert.equal(deadline.limit(true),420);
+deadline.sample(1000);
+assert.equal(deadline.limit(false),600);
+for(let n=0;n<200;n++) deadline.sample(8);
+assert.equal(deadline.limit(false),150);
 assert.equal(policyFor('auto',4).level,'eco');
 assert.equal(policyFor('auto',8).level,'max');
 assert.equal(policyFor('auto',undefined).level,'balanced');

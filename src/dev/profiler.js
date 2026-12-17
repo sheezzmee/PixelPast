@@ -53,6 +53,20 @@ export function createProfiler(version) {
         }
     });
     const tasks=observe('longtask',e=>record('Главный поток ≥50 мс',e.duration,0,e.startTime));
+    // Observe event-loop delays independently of Long Tasks. Ignore hidden time.
+    let previous=now();
+    if(typeof document!=='undefined') {
+        document.addEventListener('visibilitychange',()=>{previous=now()});
+        setInterval(()=>{
+            const t=now(),delay=t-previous-100;
+            if(!document.hidden && delay>=20) record('Главный поток · задержка таймера ≥20 мс',delay,0,previous+100);
+            previous=t;
+        },100);
+    }
+    function model(path) {
+        const labels={turrets:'Пушки',hulls:'Корпуса',bonuses:'Припасы',garage:'Гараж'};
+        return labels[path.split('/')[1]]||'Другие модели';
+    }
     function bypass(input,init,key) {
         try {
             const url=new URL(input?.url??input,document.baseURI);
@@ -67,14 +81,15 @@ export function createProfiler(version) {
     function report() {
         for(const flush of observers) flush();
         const end=now();
-        const lines=['PixelPast Developer '+version+' | Performance+ | профиль 3',
+        const lines=['PixelPast Developer '+version+' | Performance+ | профиль 4',
             'Кэш '+cache+' | map.bin ×'+maps+' | Resource Timing '+Number(resources)+' | Long Tasks '+Number(tasks),
             'IDB за сеанс · ключей '+keys+' | макс. ключей в транзакции '+largest,
             'Группа | кол-во | сумма мс | макс мс | КиБ | конец мс'];
         const format=n=>Number(n.toFixed(1));
         if(memoryInfo) {
             const m=memoryInfo();
-            lines.splice(2,0,'RAM '+m.mode+' · '+format(m.size/1048576)+' / '+m.limit/1048576+' МиБ | записей '+m.count+' | вытеснено '+m.evicted);
+            lines.splice(2,0,'RAM '+m.mode+' · '+format(m.size/1048576)+' / '+m.limit/1048576+' МиБ | записей '+m.count+' | вытеснено '+m.evicted,
+                'IDB · лимит ожидания '+m.timeout+' мс | в очереди записи '+m.queued);
         }
         for(const scope of [session,battle]) {
             if(!scope) continue;
@@ -92,7 +107,7 @@ export function createProfiler(version) {
         lines.push('Времена пересекаются. HTTP — видимые передачи страницы, ноль может означать скрытый размер. Рабочие потоки игры не видны.');
         return lines.join('\n');
     }
-    return {record,timed,bypass,report,
+    return {record,timed,bypass,report,model,
         memory:fn=>{memoryInfo=fn},
         batch:n=>{keys+=n;largest=Math.max(largest,n)},
         configure:enabled=>{cache=enabled?'вкл':'выкл'},

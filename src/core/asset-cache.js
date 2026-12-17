@@ -20,24 +20,87 @@ function openAssets() {
     return opening;
 }
 
-// Update the byte counter in the same transaction, including across tabs.
-// The age index is touched only when the budget is exceeded.
-async function writeAsset(key,item,start) {
-    const db=await openAssets();
-    if(start!==epoch) return;
+// Hold nonessential work through the map request burst. A hard deadline
+// prevents a stream of unrelated requests from postponing writes forever.
+let quietAt=0,deadline=0;
+function busyFor() {return Math.max(0,quietAt-performance.now())}
+export function afterBurst(fn) {
+    const delay=busyFor();
+    if(delay) setTimeout(()=>afterBurst(fn),Math.ceil(delay));
+    else fn();
+}
+const writes=new Map();
+let writeTimer,queuedBytes=0;
+function scheduleWrites() {
+    if(!writes.size || writeTimer!=null) return;
+    writeTimer=setTimeout(()=>{
+        writeTimer=null;
+        if(busyFor()) scheduleWrites();
+        else flushWrites();
+    },Math.max(20,Math.ceil(busyFor())));
+}
+
+function queueWrite(key,item) {
+    if(writes.has(key)) return;
+    if(writes.size>=512 || queuedBytes+item.size>maxFile) {
+        /*DEV profiler.record("IDB · очередь заполнена");*/
+        return;
+    }
+    writes.set(key,{item,time:performance.now()});
+    queuedBytes+=item.size;
+    scheduleWrites();
+}
+
+async function flushWrites(force=false) {
+    const start=epoch;
+    try {
+        const db=await openAssets();
+        if(start!==epoch || !writes.size || (!force && busyFor())) return;
+        const entries=[];
+        let size=0;
+        for(const [key,value] of writes) {
+            entries.push({key,...value});
+            writes.delete(key);
+            queuedBytes-=value.item.size;
+            size+=value.item.size;
+            if(!force && (entries.length>=32 || size>=8*1024**2)) break;
+        }
+        await commit(db,entries);
+    } catch { /*DEV profiler.record("IDB · ошибка сохранения");*/ }
+    finally {scheduleWrites()}
+}
+
+globalThis.addEventListener?.('pagehide',()=>{
+    if(writes.size) flushWrites(true);
+});
+
+// The byte counter, duplicate checks and eviction share a transaction.
+function commit(db,entries) {
+    const began=performance.now();
     return new Promise((resolve,reject)=>{
         const tx=db.transaction(['files','usage'],'readwrite');
-        tx.oncomplete=resolve;
+        tx.oncomplete=()=>{
+            /*DEV if(entries) profiler.timed("IDB · пакет записи",began);*/
+            /*DEV for(const entry of entries||[]) if(entry.inserted) profiler.timed("IDB · сохранение",began,entry.item.size);*/
+            resolve();
+        };
         tx.onabort=()=>reject(tx.error);
-        const files=tx.objectStore('files'), usage=tx.objectStore('usage');
-        if(!item) {files.clear();usage.clear();return}
-        const exists=files.getKey(key);
+        const files=tx.objectStore('files'),usage=tx.objectStore('usage');
+        if(!entries) {files.clear();usage.clear();return}
+        for(const entry of entries) {
+            /*DEV profiler.record("IDB · ожидание записи",began-entry.time,0,entry.time);*/
+            entry.check=files.getKey(entry.key);
+        }
         const count=usage.get('bytes');
         count.onsuccess=()=>{
-            if(exists.result!==undefined) return;
-            let total=(count.result||0)+item.size;
+            const fresh=entries.filter(entry=>entry.check.result===undefined);
+            if(!fresh.length) return;
+            let total=(count.result||0)+fresh.reduce((sum,e)=>sum+e.item.size,0);
             const insert=()=>{
-                files.put(item,key);
+                for(const entry of fresh) {
+                    files.put(entry.item,entry.key);
+                    entry.inserted=true;
+                }
                 usage.put(total,'bytes');
             };
             if(total<=capacity) return insert();
@@ -51,6 +114,31 @@ async function writeAsset(key,item,start) {
             };
         };
     });
+}
+
+export class ReadDeadline {
+    constructor(){this.recent=0}
+    sample(ms){this.recent=Math.max(ms,this.recent*.97)}
+    limit(battle){return Math.min(600,Math.max(battle?300:150,Math.ceil(2*this.recent+40)))}
+}
+
+const latency=new ReadDeadline();
+const late=Symbol('timeout');
+async function lookupTimed(key,signal) {
+    const began=performance.now();
+    const limit=latency.limit(busyFor()>0);
+    const lookup=lookupAsset(key);
+    let timer;
+    try {
+        const result=await waitFor(Promise.race([lookup,new Promise(resolve=>{
+            timer=setTimeout(()=>resolve(late),limit);
+        })]),signal);
+        latency.sample(performance.now()-began);
+        /*DEV profiler.timed("IDB · ожидание ключа",began);*/
+        if(result!==late) return result;
+        /*DEV profiler.record("IDB · таймаут");*/
+        /*DEV lookup.then(value=>profiler.timed(valid(value)?"IDB · найдено после таймаута":"IDB · нет после таймаута",began),()=>profiler.record("IDB · ошибка после таймаута"));*/
+    } finally {clearTimeout(timer)}
 }
 
 export class AssetMemory {
@@ -83,6 +171,8 @@ const memory=new AssetMemory(), active=new Map(), reads=new Map();
 const popular=new Map();
 let batch=[],historyTimer;
 export function clearAssets() {
+    writes.clear();queuedBytes=0;clearTimeout(writeTimer);writeTimer=null;
+    deadline=quietAt=latency.recent=0;
     promotions.clear();sequence++;mapHistory.clear();currentMap="";
     memory.clear();
     popular.clear();
@@ -90,7 +180,8 @@ export function clearAssets() {
     historyTimer=null;
     active.clear();
     reads.clear();
-    return writeAsset(null,null,++epoch);
+    const start=++epoch;
+    return openAssets().then(db=>start===epoch?commit(db,null):undefined);
 }
 
 // Queue all reads from this turn before creating the transaction.
@@ -147,7 +238,7 @@ export function configureCache(mode,device,idle) {
     policy=policyFor(mode,device);
     memory.limit=policy.ram;
     idleCallback=idle;
-    /*DEV profiler.memory(()=>({mode:policy.level,size:memory.size,limit:memory.limit,evicted:memory.evicted,count:memory.entries.size}));*/
+    /*DEV profiler.memory(()=>({mode:policy.level,size:memory.size,limit:memory.limit,evicted:memory.evicted,timeout:latency.limit(busyFor()>0),queued:writes.size,count:memory.entries.size}));*/
 }
 
 export function recentAtlas(key) {
@@ -162,6 +253,8 @@ export function keepAtlas(key,blob) {
 }
 
 function selectMap(key) {
+    quietAt=performance.now()+3000;
+    deadline=quietAt+7000;
     currentMap=key;
     until=performance.now()+12000;
     sequence++;
@@ -197,7 +290,8 @@ async function flushPromotions() {
     const start=epoch;
     try {
         const db=await openAssets();
-        if(start!==epoch || !promotions.size) return;
+        if(start!==epoch || !promotions.size) {scheduled=false;return}
+        if(busyFor()) {afterBurst(()=>idleCallback(flushPromotions));return}
         const tx=db.transaction(['files','usage'],'readwrite');
         const files=tx.objectStore('files'), usage=tx.objectStore('usage');
         const pending=[];
@@ -211,13 +305,18 @@ async function flushPromotions() {
             let total=count.result||0;
             for(const {key,item,check} of pending) {
                 if(check.result!==undefined || total+item.size>capacity) continue;
+                check.inserted=true;
                 files.put(item,key);
                 total+=item.size;
             }
             usage.put(total,'bytes');
         };
-        await new Promise(resolve=>{tx.oncomplete=tx.onabort=resolve});
-    } catch {promotions.clear()}
+        await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)});
+        /*DEV for(const {check,item} of pending) if(check.inserted) profiler.record("ArrayBuffer · создано",0,item.size);*/
+    } catch {
+        /*DEV profiler.record("ArrayBuffer · ошибки сохранения");*/
+        promotions.clear();
+    }
     scheduled=promotions.size>0;
     if(scheduled) idleCallback(flushPromotions);
 }
@@ -225,8 +324,9 @@ async function readBody(item) {
     return item.bytes??item.blob.arrayBuffer();
 }
 function noteUse(key) {
+    if(performance.now()<deadline) quietAt=Math.min(deadline,Math.max(quietAt,performance.now()+750));
+    if(key.split('\n')[0].endsWith('/map.bin')) selectMap(key.split('\n')[0]+'\n*/*');
     if(!key.endsWith('\n*/*')) return;
-    if(key.endsWith('/map.bin\n*/*')) selectMap(key);
     if(currentMap && performance.now()<until) {
         const links=mapHistory.get(currentMap);
         if(links && links.size<1024) links.set(key,true);
@@ -234,16 +334,17 @@ function noteUse(key) {
     if(popular.size>=4096 && !popular.has(key)) return;
     popular.set(key,(popular.get(key)||0)+1);
     const start=epoch;
-    historyTimer??=setTimeout(async()=>{
-        historyTimer=null;
+    historyTimer??=setTimeout(async function persist(){
         try {
             const db=await openAssets();
             if(start!==epoch) return;
+            if(busyFor()) {historyTimer=setTimeout(persist,Math.ceil(busyFor()));return}
+            historyTimer=null;
             const hot=[...popular].sort((a,b)=>b[1]-a[1]).slice(0,1024);
             const store=db.transaction('usage','readwrite').objectStore('usage');
             store.put(hot,'frequent');
             store.put([...mapHistory].map(([key,links])=>[key,[...links.keys()]]),'maps26');
-        } catch {}
+        } catch {historyTimer=null}
     },3000);
 }
 
@@ -288,10 +389,11 @@ function scheduleWarm(list,idle,map) {
         if(start!==epoch || token!==sequence || !remaining) return;
         const next=keys.splice(0,policy.batch).filter(key=>!memory.entries.has(key) && !active.has(key));
         await Promise.allSettled(next.map(async key=>{
-            const item=await lookupAsset(key);
+            /*DEV const warmStart=performance.now();*/const item=await lookupAsset(key);
             if(!valid(item) || item.size>remaining || item.size>MiB || start!==epoch || token!==sequence) return;
             remaining-=item.size;
             const bytes=await readBody(item);
+            /*DEV profiler.timed(item.bytes?"Фон · ArrayBuffer":"Фон · Blob",warmStart,item.size);*/
             promote(key,item,bytes,start);
             if(start!==epoch || token!==sequence || memory.entries.has(key) || active.has(key)) return;
             if(memory.size+item.size>memory.limit) return;
@@ -326,16 +428,15 @@ async function capture(response,key,start) {
         response.headers.has('content-range') ||
         Number(response.headers.get('content-length'))>maxFile ||
         (response.headers.get('vary')||'').split(',').some(v=>!['','origin','accept','accept-encoding'].includes(v.trim().toLowerCase()))) return;
-    const blob=await response.clone().blob();
+    /*DEV const bodyStart=performance.now();*/const blob=await response.clone().blob();
+    /*DEV profiler.timed("CDN · чтение тела",bodyStart,blob.size);*/
     if(!blob.size || blob.size>maxFile || start!==epoch) return;
     const headers=new Headers(response.headers);
     headers.delete('content-encoding');
     headers.set('content-length',String(blob.size));
     const item={blob,headers:[...headers],size:blob.size,time:Date.now()};
     memory.put(key,item);
-    /*DEV const writeStart=performance.now();*/writeAsset(key,item,start).then(()=>{
-        /*DEV if(start===epoch) profiler.timed("IDB · сохранение",writeStart,item.size);*/
-    }).catch(()=>{/*DEV profiler.record("IDB · ошибка сохранения");*/});
+    queueWrite(key,item);
     return item;
 }
 
@@ -358,12 +459,8 @@ function waitFor(job,signal) {
 
 async function retrieve(key,network,signal,start) {
     /*DEV const began=performance.now();*/
-    let timer;
     try {
-        const item=await waitFor(Promise.race([
-            lookupAsset(key),
-            new Promise(resolve=>{timer=setTimeout(()=>{/*DEV profiler.record("IDB · таймаут");*/resolve()},150)})
-        ]),signal);
+        const item=await lookupTimed(key,signal);
         signal?.throwIfAborted();
         if(start===epoch && valid(item)) {
             /*DEV const bodyStart=performance.now();*/
@@ -377,7 +474,6 @@ async function retrieve(key,network,signal,start) {
             return {response,ready};
         }
     } catch {/*DEV profiler.record("IDB · ошибка чтения");*/signal?.throwIfAborted()}
-    finally {clearTimeout(timer)}
     /*DEV profiler.timed("IDB · промах",began);const requestStart=performance.now();*/
     const response=await network();
     /*DEV profiler.timed("CDN · до заголовков",requestStart);*/
@@ -399,7 +495,7 @@ export function assetFetch(native,base,settings) {
         signal?.throwIfAborted();
         const start=epoch;
         noteUse(key);
-        const hit=memory.get(key);
+        const hit=memory.get(key)??writes.get(key)?.item;
         if(hit) {
             /*DEV profiler.record("RAM · попадание",0,hit.size);if(hit.warm) profiler.record(hit.map?"Карта · использовано":"Фон · использовано",0,hit.size);*/
             hit.warm=false;

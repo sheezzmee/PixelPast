@@ -10,7 +10,7 @@ import {validateResource} from '../src/core/images.js';
 const rules = manifest();
 const materials = manifest.materials();
 const dev=process.argv.includes('--dev');
-const out=dev?'dist/developer-2.6.0/':'dist/2.6.0/';
+const out=dev?'dist/developer-2.6.1/':'dist/2.6.1/';
 const unique=new Map();
 for(const entry of Object.values(materials.images)) {
     const digest=createHash('sha256').update(fs.readFileSync(decodeURIComponent(entry.path))).digest('hex');

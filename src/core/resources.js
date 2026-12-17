@@ -41,11 +41,14 @@ export default class Resources {
         const checked=new Map();
         async function part(name,path) {
             const expected=materials.verified?.[path];
+            /*DEV const label=profiler.model(path),readStart=performance.now();*/
             const bytes=await load(path);
+            /*DEV if(expected) profiler.timed(label+" · чтение",readStart,bytes.byteLength);const verifyStart=performance.now();*/
             if(!expected) return {bytes,type:await validateResource(name,bytes)};
             const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
             const hash=Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('');
             if(hash!==expected.hash) throw Error('Packaged model checksum mismatch');
+            /*DEV profiler.timed(label+" · SHA-256",verifyStart,bytes.byteLength);*/
             return {bytes,type:expected.type};
         }
         function verified(name,path) {
@@ -60,9 +63,10 @@ export default class Resources {
         this.prepareModels=(off,idle)=>{
             const queue=Object.keys(materials.verified||{}).filter(path=>{
                 const [,type,name]=path.split('/');
-                return ['turrets','hulls'].includes(type) && !off.has(type) && !off.has(type+'/'+name);
+                const tank=type==='turrets'||type==='hulls';
+                return !off.has(type) && !(tank && (off.has('*') || off.has(type+'/'+name)));
             });
-            if(off.has('*') || !queue.length) return;
+            if(!queue.length) return;
             async function step() {
                 const paths=queue.splice(0,4).filter(path=>!checked.has(path));
                 await Promise.allSettled(paths.map(async path=>{
@@ -223,7 +227,9 @@ export default class Resources {
                     if (!groups.has(batch)) {
                         if (groups.size >= 32) groups.delete(groups.keys().next().value);
                         const pending = Object.entries(linked ? group : {[file]: group[file]}).map(async ([name,path])=>{
-                            /*DEV const modelStart=performance.now();*/const data=await verified(name,path);
+                            /*DEV const modelStart=performance.now();*/
+                            const data=await verified(name,path);
+                            /*DEV if(linked) profiler.timed(profiler.model(path)+" · ожидание части",modelStart,data.bytes.byteLength);*/
                             /*DEV if(linked) profiler.timed("Модель · чтение и проверка частей",modelStart,data.bytes.byteLength);*/return [name,data];
                         });
                         groups.set(batch, Promise.all(pending).then(entries => ({data: Object.fromEntries(entries), served: new Set()})).catch(error => {
@@ -232,7 +238,9 @@ export default class Resources {
                         }));
                     }
                     const job = groups.get(batch);
+                    /*DEV const groupStart=performance.now();*/
                     const parts = await read(job, signal);
+                    /*DEV if(linked) profiler.timed(profiler.model(linked)+" · ожидание комплекта",groupStart);*/
                     if (parts) {
                         // Keep verified model sets in the bounded session cache.
                         if (parts.served.add(file).size === Object.keys(parts.data).length) {
