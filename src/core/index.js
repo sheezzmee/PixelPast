@@ -1,3 +1,4 @@
+import {category, seasonal} from '../maps/preferences.js';
 import {clearCache} from '../maps/cache.js';
 import Resources from './resources.js';
 
@@ -48,3 +49,15 @@ async function load(path) {
     return result;
 }
 new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load, PIXELPAST_REVISION,root.then(()=>disabled));
+
+root.then(base=>{
+    if(!base || !window.requestIdleCallback || disabled.has('maps')) return;
+    window.requestIdleCallback(()=>{
+        for(const key of ['Land Tiles/asp_1','Land Tiles/grass','Trees/tree01','Cliffs/cliff_0']) {
+            if(disabled.has(category(key))) continue;
+            const images=PIXELPAST_MATERIALS.images;
+            const entry=images[seasonal(key,disabled)]||images[key];
+            if(entry) load(entry.path).catch(()=>{});
+        }
+    });
+});

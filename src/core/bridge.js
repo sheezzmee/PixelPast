@@ -1,7 +1,7 @@
 (async () => {
     const settings=await chrome.storage.local.get(null).catch(()=>({}));
     const disabled=Object.keys(settings).filter(key=>/^(hulls|turrets)\//.test(key) && settings[key]===false);
-    for(const category of ['maps','buildings','hulls','turrets','bonuses','garage','cache']) {
+    for(const category of ['maps','buildings','hulls','turrets','bonuses','garage','cache','structures','plants','roads','ground']) {
         if(settings[category]===false) disabled.push(category);
     }
     chrome.runtime.onMessage.addListener((message,sender,reply)=>{
@@ -11,6 +11,20 @@
         return true;
     });
     if (settings.nativeTanks) disabled.push('*');
+    for(const id of settings.skip||[]) disabled.push('map:'+id);
+    disabled.push('season:'+(settings.season||'auto'));
+    const stats={errors:0,unknown:0,ktx:0};
+    let timer;
+    window.addEventListener('pixelpast:stats',({detail})=>{
+        if(typeof detail!=='string') return;
+        if(/^\d{1,20}$/.test(detail)) stats.map=detail;
+        else if(['errors','unknown','ktx'].includes(detail)) stats[detail]++;
+        else return;
+        timer??=setTimeout(()=>{
+            timer=null;
+            if(chrome.runtime.id) chrome.storage.local.set({stats}).catch(()=>{});
+        },1000);
+    });
     const detail=JSON.stringify({root:chrome.runtime.getURL('/'),disabled});
     const announce=()=>window.dispatchEvent(new CustomEvent('pixelpast:root',{detail}));
     window.addEventListener('pixelpast:ready',announce,{once:true});

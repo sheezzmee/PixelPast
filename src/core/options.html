@@ -1,0 +1,17 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>PixelPast · Карты</title>
+<style>body{max-width:540px;margin:6vh auto;padding:24px;background:#172127;color:#eef6f9;font:16px/1.6 system-ui}label,section{display:block;margin:12px 0}textarea,button,select{font:inherit;padding:6px;border-radius:6px}textarea{width:95%}button{background:#b4ed75;border:0;padding:8px 18px;cursor:pointer}a{color:#b4ed75}</style>
+<h1>PixelPast · Карты</h1>
+<form>
+<label>Сезон <select id="season"><option value="auto">Как в игре</option><option value="summer">Лето</option><option value="winter">Зима</option></select></label>
+<label><input type="checkbox" id="roads"> Дороги и мосты</label>
+<label><input type="checkbox" id="structures"> Здания и сооружения</label>
+<label><input type="checkbox" id="plants"> Растительность</label>
+<label><input type="checkbox" id="ground"> Земля и скалы</label>
+<label>Карты без замены текстур (ID через пробел)
+<textarea id="skip" rows="2"></textarea></label>
+<p>Для общих моделей сохраняются совместимые текстуры. Чтобы отключить и их, выключите замену моделей зданий в расширении.</p>
+<button>Сохранить</button> <output></output>
+</form>
+<h2>Диагностика</h2><section id="stats"></section>
+<a href="https://github.com/sheezzmee/PixelPast/releases" target="_blank" rel="noopener">Релизы на GitHub</a> <span id="release"></span>
+<script type="module" src="options.js"></script></html>

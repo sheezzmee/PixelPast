@@ -1,3 +1,4 @@
+import {category,atlasVariants} from '../maps/preferences.js';
 import {recognize} from '../tanks/recognize.js';
 import {runWorker} from '../maps/worker.js';
 import {Pairs} from '../maps/pairs.js';
@@ -39,6 +40,8 @@ export default class Resources {
         const pairs=new Pairs(materials);
         const maps = new Map();
         const originalFetch = page.fetch.bind(page);
+        const decoded=new Map();
+        const report=detail=>page.dispatchEvent?.(new CustomEvent('pixelpast:stats',{detail}));
         const groups = new Map();
         const detected=new Map();
         const profiles=materials.profiles || [];
@@ -82,12 +85,12 @@ export default class Resources {
                                 const lib=await response.clone().json();
                                 await registry.observe(resource,response,lib);
                                 signal?.throwIfAborted();
-                                if (pairs.prepare(resource,lib)) {
+                                if (!excluded.has(category(lib.name+'/')) && pairs.prepare(resource,lib)) {
                                     return new page.Response(JSON.stringify(lib),{headers:{'Content-Type':'application/json'}});
                                 }
                             } catch (error) {
                                 signal?.throwIfAborted();
-                                console.warn('[PixelPast]',file,error);
+                                report('errors'); console.warn('[PixelPast]',file,error);
                             }
                             return response;
                         });
@@ -98,7 +101,11 @@ export default class Resources {
                         if(excluded.has('buildings')) return originalFetch(input,init);
                         const data=pairs.model(resource);
                         if(data) {
-                            return new page.Response(unpack(data),{headers:{'Content-Type':'application/octet-stream'}});
+                            if(!decoded.has(data)) {
+                                if(decoded.size>=32) decoded.delete(decoded.keys().next().value);
+                                decoded.set(data,unpack(data));
+                            }
+                            return new page.Response(decoded.get(data),{headers:{'Content-Type':'application/octet-stream'}});
                         }
                         const request=originalFetch(input, init);
                         registry.track(resource,request);
@@ -108,10 +115,11 @@ export default class Resources {
                     if (file === 'map.bin') {
                         // Publish the pending layout before either fetch can finish.
                         const request=originalFetch(input,init);
+                        report(key);
                         remember(mapKey,request);
                         return request;
                     }
-                    const atlas=/^(atlas\d*)\.(?:webp|png|jpe?g)$/i.exec(file);
+                    const atlas=/^(atlas\d*)\.(?:webp|png|jpe?g|ktx)$/i.exec(file);
                     if(atlas) {
                         let request;
                         const original=()=>request??=originalFetch(input,init);
@@ -125,23 +133,26 @@ export default class Resources {
                             }
                             const map=await read(Promise.resolve(maps.get(mapKey)),signal);
                             const layout=map?.get(atlas[1].toLowerCase()+'.webp');
-                            if(!layout) return original();
+                            if(!layout) {report('unknown');return original()}
                             if(libraries.size) {
                                 const limit=new Promise(resolve=>setTimeout(resolve,1500));
                                 await read(Promise.race([Promise.allSettled([...libraries]),limit]),signal);
                             }
-                            return await overlay(page,original,layout,materials.images,registry,pairs,signal,load,
+                            const result=await overlay(page,original,layout,materials.images,registry,pairs,signal,load,
                                 [revision,mapKey,file,!excluded.has('buildings'),!excluded.has('maps')],
-                                !excluded.has('cache'),runWorker,excluded.has('maps'));
+                                !excluded.has('cache') && !/\.ktx$/i.test(file),runWorker,excluded.has('maps') || excluded.has('map:'+key),excluded);
+                            if(/\.ktx$/i.test(file) && result.headers?.get('content-type')!=='image/ktx') report('ktx');
+                            return result;
                         } catch(error) {
                             signal?.throwIfAborted();
-                            console.warn('[PixelPast]',file,error);
+                            report('errors'); console.warn('[PixelPast]',file,error);
                             return original();
                         }
                     }
                     let group=files[key];
                     let native;
                     const original=()=>native??=originalFetch(input,init);
+                    if(/^atlas[\w-]*\.ktx$/i.test(file)) report('ktx');
                     if(!group && profiles.length && !excluded.has('*') && !(excluded.has('turrets') && excluded.has('hulls'))) {
                         // Keep a version native when the first part arrived before metadata.
                         if(!detected.has(mapKey) && /^(object\.a3d|lightmap[.-])/.test(file)) {
@@ -154,6 +165,14 @@ export default class Resources {
                             detected.set(mapKey,job);
                         }
                         if(detected.get(mapKey)) group=files[await read(detected.get(mapKey),signal)];
+                    }
+                    if(!group && file==='meta.info' && !excluded.has('maps') && !excluded.has('map:'+key)) {
+                        const response=await original();
+                        if(response.status===200) try {
+                            const files=await response.clone().json();
+                            const variants=atlasVariants(files);
+                            if(variants?.length<files?.length) return page.Response.json(variants);
+                        } catch {signal?.throwIfAborted()}
                     }
                     if(!group || !Object.hasOwn(group,file)) return original();
                     const [,category,name]=group[file].split('/');
@@ -170,16 +189,16 @@ export default class Resources {
                             return [name,{bytes,type:await validateResource(name,bytes)}];
                         });
                         groups.set(batch, Promise.all(pending).then(entries => ({data: Object.fromEntries(entries), served: new Set()})).catch(error => {
-                            console.warn('[PixelPast]', key, error);
+                            report('errors'); console.warn('[PixelPast]', key, error);
                             return {failed:true,served:new Set(),data:linked ? group : {[file]:true}};
                         }));
                     }
                     const job = groups.get(batch);
                     const parts = await read(job, signal);
                     if (parts) {
-                        // Release binary data once the client has consumed the set.
+                        // Keep verified model sets in the bounded session cache.
                         if (parts.served.add(file).size === Object.keys(parts.data).length) {
-                            if (groups.get(batch) === job) groups.delete(batch);
+                            if ((parts.failed || !linked || revision==='dev' || excluded.has('cache')) && groups.get(batch) === job) groups.delete(batch);
                         }
                         if(!parts.failed) {
                             const {bytes,type}=parts.data[file];

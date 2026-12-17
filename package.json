@@ -1,6 +1,6 @@
 {
   "type": "module",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "name": "PixelPast",
   "repository": {
     "type": "git",
@@ -13,6 +13,7 @@
   },
   "homepage": "https://github.com/sheezzmee/PixelPast#readme",
   "scripts": {
+    "build:dev": "node tools/build.mjs --dev",
     "build": "node tools/build.mjs",
     "test": "node tools/build.mjs && node tests/test.mjs && node tests/regression.mjs",
     "test:browser": "node tests/browser-test.mjs"

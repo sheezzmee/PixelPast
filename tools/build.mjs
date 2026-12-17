@@ -9,7 +9,14 @@ import {validateResource} from '../src/core/images.js';
 
 const rules = manifest();
 const materials = manifest.materials();
-const out = 'dist/extension/';
+const dev=process.argv.includes('--dev');
+const out=dev?'dist/developer/':'dist/2.4.0/';
+const unique=new Map();
+for(const entry of Object.values(materials.images)) {
+    const digest=createHash('sha256').update(fs.readFileSync(decodeURIComponent(entry.path))).digest('hex');
+    if(!unique.has(digest)) unique.set(digest,entry.path);
+    entry.path=unique.get(digest);
+}
 fs.mkdirSync(out,{recursive:true});
 const paths = new Set(Object.values(materials.images).map(image => image.path));
 for (const group of Object.values(rules)) {
@@ -52,7 +59,7 @@ for(const [type,items] of Object.entries(labels)) {
     }
 }
 fs.writeFileSync(out+'labels.js','export const labels='+JSON.stringify(labels)+';');
-for (const file of ['core/bridge.js','popup/popup.html','popup/popup.js'])
+for (const file of ['core/bridge.js','core/update.js','core/options.html','core/options.js','popup/popup.html','popup/popup.js'])
     fs.copyFileSync('src/'+file,out+path.basename(file));
 
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -72,23 +79,29 @@ function modules(names) {
         return 'const '+exports+'=(()=>{\n'+body+'\nreturn '+exports+';})();\n';
     }).join('');
 }
-const renderer=modules(['core/images','maps/uv','maps/cliffs','maps/house','maps/materials','maps/atlas']);
+const renderer=modules(['maps/preferences','core/images','maps/uv','maps/cliffs','maps/house','maps/materials','maps/atlas']);
 const worker=renderer+fs.readFileSync('src/maps/worker-entry.js','utf8');
 new vm.Script(worker);
 const pairCode=modules(['maps/pairs']);
+const inspector=dev?
+    'const labels='+JSON.stringify(labels)+';'+modules(['dev/preview','dev/inspector'])+
+    'installInspector(window,PIXELPAST_FILES,original);'+
+    "window.addEventListener('keydown',e=>{if(e.altKey && e.code==='KeyI' && !e.repeat) window.dispatchEvent(new CustomEvent('pixelpast:inspect',{detail:!document.getElementById('pixelpast-inspector')}))});":'';
 const bundle="(() => { 'use strict';\n"+
     'const PIXELPAST_FILES='+JSON.stringify(rules)+';\n'+
     'const PIXELPAST_MATERIALS='+JSON.stringify(materials)+';\n'+
     'const PIXELPAST_WORKER='+JSON.stringify(worker)+';\n'+
     'const PIXELPAST_REVISION='+JSON.stringify(hash(worker+pairCode))+';\n'+
     modules(['maps/cache'])+renderer+pairCode+
-    modules(['maps/worker','tanks/recognize','core/resources','core/index'])+'})();';
+    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/index'])+inspector+'})();';
 new vm.Script(bundle);
 fs.writeFileSync(out+'main.js',bundle);
 const matches = ['https://tankionline.com/play*','https://*.tankionline.com/browser-public/*','https://*.tankionline.com/play/*'];
 const config = {
-    icons:{512:'icon.png'}, action:{default_popup:'popup.html',default_icon:'icon.png'}, permissions:['storage'],
-    manifest_version:3, name:'PixelPast', version:JSON.parse(fs.readFileSync('package.json')).version,
+    icons:{512:'icon.png'}, action:{default_popup:'popup.html',default_icon:'icon.png'}, permissions:['storage','alarms'],
+    background:{service_worker:'update.js'},options_page:'options.html',
+    host_permissions:['https://api.github.com/*'],
+    manifest_version:3, name:dev?'PixelPast Developer':'PixelPast', version:JSON.parse(fs.readFileSync('package.json')).version,
     description:'Классические текстуры для Танков Онлайн',
     content_scripts:['MAIN','ISOLATED'].map(world=>({
         matches, world, all_frames:true, run_at:'document_start',

@@ -1,3 +1,4 @@
+import {category, seasonal} from './preferences.js';
 import {atlasKey, cachedAtlas, saveAtlas, cacheGeneration} from './cache.js';
 import {lookup} from './uv.js';
 import {decodeImage} from '../core/images.js';
@@ -111,15 +112,29 @@ export function extendEdges(ctx,{x,y,w,h},n) {
 
 // Up to four bitmaps are live at once. Commit in slot order and close unused
 // bitmaps even when drawing is cancelled or the graphics context disappears.
-export async function paintAtlas({bytes,width,height,targets,meshes},load,signal) {
-    const source=await decodeImage(bytes);
+// KTX1, little-endian 2D RGBA8 with one level. Keep the header and metadata.
+export function rgbaOffset(bytes,width,height) {
+    if(bytes.byteLength<68) return 0;
+    const words=new DataView(bytes);
+    const expected=[0x58544bab,0xbb313120,0x0a1a0a0d,0x04030201,0x1401,1,0x1908,0x8058,0x1908,width,height,0,0,1];
+    if(expected.some((n,i)=>words.getUint32(4*i,true)!==n) || words.getUint32(56,true)>1) return 0;
+    const offset=68+words.getUint32(60,true);
+    const size=width*height*4;
+    return offset%4===0 && offset+size===bytes.byteLength && words.getUint32(offset-4,true)===size ? offset : 0;
+}
+
+export async function paintAtlas({bytes,width,height,targets,meshes,ktx},load,signal) {
+    const offset=ktx?rgbaOffset(bytes,width,height):0;
+    if(ktx && !offset) return null;
+    const source=ktx?null:await decodeImage(bytes);
     let canvas,ctx;
     try {
-        if(source.width!==width || source.height!==height) return null;
+        if(source && (source.width!==width || source.height!==height)) return null;
         canvas=new OffscreenCanvas(width,height);
         ctx=canvas.getContext('2d',{willReadFrequently:true});
-        ctx.drawImage(source,0,0);
-    } finally {source.close()}
+        if(ktx) ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes,offset),width,height),0,0);
+        else ctx.drawImage(source,0,0);
+    } finally {source?.close()}
     let skipped=0;
     for(let i=0;i<targets.length;i+=4) {
         signal?.throwIfAborted();
@@ -140,21 +155,28 @@ export async function paintAtlas({bytes,width,height,targets,meshes},load,signal
         } finally {for(const texture of textures) texture?.close()}
     }
     if(skipped===targets.length || ctx.isContextLost?.()) return null;
+    if(ktx) {
+        const pixels=ctx.getImageData(0,0,width,height).data;
+        if(ctx.isContextLost?.()) return null;
+        return {blob:new Blob([bytes.slice(0,offset),pixels],{type:'image/ktx'}),complete:!skipped};
+    }
     const blob=await canvas.convertToBlob({type:'image/png'});
     return blob.size && !ctx.isContextLost?.()?{blob,complete:!skipped}:null;
 }
 
 // The original response stays lazy so a versioned cache hit costs no atlas request.
-export async function overlay(page,getOriginal,layout,images,registry,pairs,signal,load,identity,cache,worker,pairedOnly=false) {
+export async function overlay(page,getOriginal,layout,images,registry,pairs,signal,load,identity,cache,worker,pairedOnly=false,excluded=new Set()) {
     const {width,height}=layout;
     if(width*height>33554432) return getOriginal();
     const meshes=await registry.snapshot();
-    const targets=planAtlas(layout,images,pairs,meshes).filter(item=>item.entry && (!pairedOnly || item.paired));
+    const targets=planAtlas(layout,images,pairs,meshes).filter(item=>item.entry && (item.paired || (!pairedOnly && !excluded.has(category(item.rect.key)))));
     if(!targets.length) return getOriginal();
     for(const item of targets) {
         const key=item.rect.key;
         if(!item.paired && key.startsWith('Cliffs'))
-            item.entry=images[key.split('/')[0]+'/cliff_0'] ?? item.entry;
+            item.entry=images[seasonal(key.split('/')[0]+'/cliff_0',excluded)] ?? item.entry;
+        else if(seasonal(key,excluded)!==key)
+            item.entry=material(images,seasonal(key,excluded)) ?? item.entry;
     }
     const start=cacheGeneration();
     const wrap=blob=>new page.Response(blob,{headers:{'Content-Type':blob.type}});
@@ -170,7 +192,7 @@ export async function overlay(page,getOriginal,layout,images,registry,pairs,sign
     } catch {signal?.throwIfAborted()}
     const response=await getOriginal();
     if(!response.ok || response.status===206) return response;
-    const payload={width,height,targets,meshes,bytes:await response.clone().arrayBuffer()};
+    const payload={ktx:/\.ktx$/i.test(identity?.[2]),width,height,targets,meshes,bytes:await response.clone().arrayBuffer()};
     signal?.throwIfAborted();
     let result;
     if(worker) try {

@@ -23,13 +23,19 @@ jobs:
       - run: node tests/test.mjs
       - run: node tests/regression.mjs
       - run: node tests/browser-test.mjs
+      - run: node tools/build.mjs --dev
+      - run: node tests/browser-test.mjs
+        env:
+          PIXELPAST_DEV: '1'
       - name: Package verified extension
         shell: pwsh
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and package version differ' }
-          tar.exe -a -cf "PixelPast-$version.zip" -C dist/extension .
+          tar.exe -a -cf "PixelPast-$version.zip" -C dist/2.4.0 .
           if ($LASTEXITCODE) { throw 'Packaging failed' }
+          tar.exe -a -cf "PixelPast-$version-Developer.zip" -C dist/developer .
+          if ($LASTEXITCODE) { throw 'Developer packaging failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: PixelPast

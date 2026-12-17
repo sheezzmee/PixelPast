@@ -8,7 +8,7 @@ import {planAtlas} from '../src/maps/atlas.js';
 import {atlasKey} from '../src/maps/cache.js';
 
 const rules=manifest(),materials=manifest.materials();
-const dir='dist/extension/';
+const dir='dist/2.4.0/';
 const read=path=>Uint8Array.from(fs.readFileSync(dir+decodeURIComponent(path))).buffer;
 const profiles=[];
 for(const type of ['hulls','turrets']) for(const [name,entry] of Object.entries(manifest.catalog[type])) {
@@ -62,3 +62,32 @@ assert.equal(plan[100].margin,2);
 assert.notEqual(await atlasKey('v1',[1]),await atlasKey('v2',[1]));
 assert.notEqual(await atlasKey('v1',[1]),await atlasKey('v1',[2]));
 console.log('Catalog, metadata, model recognition, fallback, settings and dense atlas checks passed');
+
+import {category, seasonal, atlasVariants} from '../src/maps/preferences.js';
+import vm from 'node:vm';
+assert.equal(category('Land Tiles Winter/asp_1'),'roads');
+assert.equal(category('Land Tiles/grass'),'ground');
+assert.equal(category('Trees/tree01'),'plants');
+assert.equal(category('City Buildings/smhouse4'),'structures');
+assert.equal(seasonal('Trees/tree01',new Set(['season:winter'])),'Trees Winter/tree01');
+assert.equal(seasonal('Trees Winter/tree01',new Set(['season:summer'])),'Trees/tree01');
+const variants=['atlas-astc.ktx','atlas.webp','atlas1-etc1.ktx','map.bin'].map(name=>({name}));
+assert.deepEqual(atlasVariants(variants),variants.slice(1));
+for(const off of [[],['map:1'],['maps']]) {
+    const test=client(off,async()=>Response.json(variants));
+    assert.deepEqual(await (await test.fetch(unknown+'meta.info')).json(),off.length?variants:variants.slice(1));
+}
+let alarm,badge,tag;
+const noop={addListener(){}};
+vm.runInNewContext(fs.readFileSync(dir+'update.js','utf8'),{
+    AbortSignal,fetch:async()=>Response.json({tag_name:tag}),
+    chrome:{runtime:{getManifest:()=>({version:'2.4.0'}),onInstalled:noop,onStartup:noop},
+        storage:{local:{set(){}}},alarms:{onAlarm:{addListener:fn=>alarm=fn}},
+        action:{setBadgeText:({text})=>badge=text,setTitle(){}}}
+});
+for(const version of ['v2.10.0','v2.4.0','v2.3.8','v3.0.0-beta']) {
+    tag=version;
+    await alarm({name:'release'});
+    assert.equal(badge,tag==='v2.10.0'?'NEW':'');
+}
+console.log('Map preferences, KTX alternatives and release checks passed');
