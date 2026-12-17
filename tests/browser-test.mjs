@@ -5,10 +5,14 @@ import http from 'node:http';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 
+const executable=process.argv[2]||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+try {fs.accessSync(executable,fs.constants.X_OK);}
+catch(error) {throw new Error('Browser executable is not accessible: '+executable,{cause:error});}
 const temp = fs.mkdtempSync(path.join(os.tmpdir(),'pixelpast-'));
 const ext = path.join(temp,'extension');
 const dev=process.env.PIXELPAST_DEV==='1';
-fs.cpSync(dev?'dist/developer':'dist/2.4.0',ext,{recursive:true});
+const version=JSON.parse(fs.readFileSync('package.json')).version;
+fs.cpSync(dev?'dist/developer':'dist/'+version,ext,{recursive:true});
 const config = JSON.parse(fs.readFileSync(ext+'/manifest.json'));
 for (const item of [...config.content_scripts,...config.web_accessible_resources])
     item.matches=['http://127.0.0.1/*'];
@@ -95,7 +99,7 @@ const server=http.createServer((req,res)=>{
     if(req.url==='/popup.html') {
         res.setHeader('Content-Type','text/html; charset=utf-8');
         return res.end(fs.readFileSync(ext+'/popup.html','utf8').replace('<script src=',
-            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.4.0"})}</script><script src='));
+            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:'+JSON.stringify(version)+'})}</script><script src='));
     }
     if(['/popup.js','/labels.js'].includes(req.url)) {
         res.setHeader('Content-Type','text/javascript');
@@ -126,20 +130,34 @@ function chunk(type,data) {
 const rows=Buffer.from(('00'+'ff00ffff'.repeat(32)).repeat(32),'hex');
 fs.writeFileSync(temp+'/sample.png',Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),
     chunk('IHDR',Buffer.from('00000020000000200806000000','hex')),chunk('IDAT',deflateSync(rows)),chunk('IEND',Buffer.alloc(0))]));
+function cleanup() {
+    server.close();
+    try {fs.rmSync(temp,{recursive:true,force:true,maxRetries:8})}
+    catch(error) {console.warn(error.message);}
+}
+server.on('error',error=>{
+    console.error(error.message);
+    cleanup();
+    process.exitCode=1;
+});
 server.listen(0,'127.0.0.1',()=>{
-    const browser=spawn(process.argv[2]||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    const browser=spawn(executable,
         ['--headless=new','--no-first-run','--disable-gpu','--disable-background-networking','--disable-sync','--user-data-dir='+temp+'/profile',
         '--load-extension='+ext,'--dump-dom',
         'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,timeout:30000});
-    let output='';
-    browser.stdout.on('data',data=>output+=data);
-    browser.stderr.on('data',data=>{console.error(String(data).slice(0,300))});
+    let output='', launchError;
+    browser.stdout.on('data',data=>{if(output.length<10000) output+=data;});
+    browser.stderr.on('data',data=>{console.error(String(data).slice(0,300));});
+    browser.on('error',error=>{launchError=error;});
     browser.on('close',async(code,signal)=>{
-        for(let i=0;!result&&i<100;i++) await new Promise(resolve=>setTimeout(resolve,150));
-        console.log('Edge exit',code,signal);
-        server.close();
-        if(!result) console.log(output.slice(0,300));
-        try {fs.rmSync(temp,{recursive:true,force:true,maxRetries:8})} catch(error){console.warn(error.message)}
-        console.log('Result',result,atlasRequests);assert.match(result,/^PASSED/);
+        try {
+            if(launchError) throw launchError;
+            if(code!==0 || signal) throw Error('Browser exited: '+code+' '+(signal??''));
+            for(let i=0;!result&&i<100;i++) await new Promise(resolve=>setTimeout(resolve,150));
+            if(!result) console.log(output.slice(0,300));
+            console.log('Result',result,atlasRequests);
+            assert.match(result,/^PASSED/);
+        } catch(error) {console.error(error.message);process.exitCode=1;}
+        finally {cleanup();}
     });
 });

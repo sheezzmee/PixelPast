@@ -175,9 +175,9 @@ export default class Resources {
                         } catch {signal?.throwIfAborted()}
                     }
                     if(!group || !Object.hasOwn(group,file)) return original();
-                    const [,category,name]=group[file].split('/');
-                    const tank=category==='turrets'||category==='hulls';
-                    if(excluded.has(category) || (tank && (excluded.has('*') || excluded.has(category+'/'+name))))
+                    const [,resourceCategory,name]=group[file].split('/');
+                    const tank=resourceCategory==='turrets'||resourceCategory==='hulls';
+                    if(excluded.has(resourceCategory) || (tank && (excluded.has('*') || excluded.has(resourceCategory+'/'+name))))
                         return original();
                     const linked = group['object.3ds'] || group['object.a3d'];
                     const batch = key + '/' + version + (linked ? '' : '/' + file);

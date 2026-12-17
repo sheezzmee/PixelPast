@@ -8,7 +8,8 @@ import {planAtlas} from '../src/maps/atlas.js';
 import {atlasKey} from '../src/maps/cache.js';
 
 const rules=manifest(),materials=manifest.materials();
-const dir='dist/2.4.0/';
+const version=JSON.parse(fs.readFileSync('package.json')).version;
+const dir='dist/'+version+'/';
 const read=path=>Uint8Array.from(fs.readFileSync(dir+decodeURIComponent(path))).buffer;
 const profiles=[];
 for(const type of ['hulls','turrets']) for(const [name,entry] of Object.entries(manifest.catalog[type])) {
@@ -81,13 +82,45 @@ let alarm,badge,tag;
 const noop={addListener(){}};
 vm.runInNewContext(fs.readFileSync(dir+'update.js','utf8'),{
     AbortSignal,fetch:async()=>Response.json({tag_name:tag}),
-    chrome:{runtime:{getManifest:()=>({version:'2.4.0'}),onInstalled:noop,onStartup:noop},
+    chrome:{runtime:{getManifest:()=>({version}),onInstalled:noop,onStartup:noop},
         storage:{local:{set(){}}},alarms:{onAlarm:{addListener:fn=>alarm=fn}},
         action:{setBadgeText:({text})=>badge=text,setTitle(){}}}
 });
-for(const version of ['v2.10.0','v2.4.0','v2.3.8','v3.0.0-beta']) {
-    tag=version;
+const [major,minor,patch]=version.split('.').map(Number);
+const newer='v'+[major,minor+6,0].join('.');
+const same='v'+version;
+const older=patch?'v'+[major,minor,patch-1].join('.'):minor?'v'+[major,minor-1,8].join('.'):'v0.0.0';
+for(const candidate of [newer,same,older,'v'+(major+1)+'.0.0-beta']) {
+    tag=candidate;
     await alarm({name:'release'});
-    assert.equal(badge,tag==='v2.10.0'?'NEW':'');
+    assert.equal(badge,tag===newer?'NEW':'');
 }
 console.log('Map preferences, KTX alternatives and release checks passed');
+
+// Exercise the fetch interception as used by the game. Pairing alone won't
+// detect a lexical binding shadowed in the async library.json handler.
+const houseLibraryURL='https://s.eu.tankionline.com/0/230/235/371/30023202025674/library.json';
+const houseModelURL=new URL('pixelpast-nubu_9.3ds',houseLibraryURL).href;
+const houseLibrary={name:'NuBu 9',groups:[{props:[{name:'NuBu 9',mesh:{file:'nubu_9.3ds',textures:[]}}]}]};
+function housePage(excluded) {
+    const events=[];
+    const page={Response,document:{baseURI:houseLibraryURL},
+        fetch:async input=>String(input)===houseLibraryURL ? Response.json(houseLibrary) : new Response('missing',{status:404}),
+        dispatchEvent:event=>events.push(event.detail)};
+    new Resources(page,{},materials,async()=>assert.fail('The model is already bundled'),'dev',new Set(excluded));
+    return {page,events};
+}
+const house=housePage([]);
+const patchedHouse=await (await house.page.fetch(houseLibraryURL)).json();
+assert.equal(patchedHouse.groups[0].props[0].mesh.file,'pixelpast-nubu_9.3ds');
+assert.deepEqual(house.events,[]);
+const legacyHouse=await house.page.fetch(houseModelURL);
+assert.equal(legacyHouse.status,200);
+assert.deepEqual(Buffer.from(await legacyHouse.arrayBuffer()),fs.readFileSync('resources/maps/models/NuBu9/nubu_9.3ds'));
+for(const excluded of [['buildings'],['structures']]) {
+    const native=housePage(excluded);
+    assert.deepEqual(await (await native.page.fetch(houseLibraryURL)).json(),houseLibrary);
+    assert.equal((await native.page.fetch(houseModelURL)).status,404);
+    assert.deepEqual(native.events,[]);
+}
+console.log('NuBu library interception, replacement model and category exclusions passed');

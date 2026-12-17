@@ -32,15 +32,34 @@ module.exports.catalog=catalog;
 module.exports.materials = function materials() {
     const root = 'resources/maps/textures';
     const images = {}, models = {}, libraries = {};
-    for (const library of fs.readdirSync(root)) {
+    const aliases = JSON.parse(fs.readFileSync('resources/maps/texture-aliases.json','utf8'));
+    const folders = new Map(fs.readdirSync(root,{withFileTypes:true})
+        .filter(entry=>entry.isDirectory()).map(entry=>[entry.name,fs.readdirSync(path.join(root,entry.name))]));
+    const validName = /^[^/\\]+\/[^/\\]+\.(jpe?g|png|webp)$/i;
+    const read = new Map();
+    for(const [alias,source] of Object.entries(aliases)) {
+        const [dir,file]=alias.split('/');
+        const [sourceDir,sourceFile]=String(source).split('/');
+        if(!validName.test(alias) || !validName.test(source) || [dir,file,sourceDir,sourceFile].some(part=>part==='.'||part==='..')
+            || Object.hasOwn(aliases,source) || !folders.get(sourceDir)?.includes(sourceFile)
+            || folders.get(dir)?.includes(file)) throw Error('Invalid texture alias: '+alias);
+        if(!folders.has(dir)) folders.set(dir,[]);
+        folders.get(dir).push(file);
+    }
+    const compare=(a,b)=>Buffer.compare(Buffer.from(a),Buffer.from(b));
+    for (const library of [...folders.keys()].sort(compare)) {
         const direct = /^(Grass Tiles|Concrete Tiles|Land Tiles|Land Hills|Land Rise|Land Rocks|Terrain|Com Build|Trees|Roadblock)( Winter)?$/.test(library);
-        for (const file of fs.readdirSync(path.join(root, library))) {
+        for (const file of folders.get(library).sort(compare)) {
             if (!/\.(jpe?g|png|webp)$/i.test(file)) continue;
             const key = library + '/' + path.parse(file).name;
-            const data=fs.readFileSync(path.join(root,library,file));
-            const alpha = data[0] === 137 && [4,6].includes(data[25]);
+            const source=aliases[library+'/'+file]??library+'/'+file;
+            if(!read.has(source)) {
+                const data=fs.readFileSync(path.join(root,source));
+                read.set(source,data[0]===137 && [4,6].includes(data[25]));
+            }
+            const alpha = read.get(source);
             if(images[key]?.alpha && !alpha) continue;
-            images[key] = {direct:direct || /^Slopes Rises( Winter)?\/grass$/.test(key), alpha, path:[root,encodeURIComponent(library),encodeURIComponent(file)].join('/')};
+            images[key] = {direct:direct || /^Slopes Rises( Winter)?\/grass$/.test(key), alpha, path:root+'/'+source.split('/').map(encodeURIComponent).join('/')};
         }
     }
     // The historical 3DS uses BILBOARD.JPG, the map atlas calls it shit_0.

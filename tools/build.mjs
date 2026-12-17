@@ -6,23 +6,36 @@ import path from 'node:path';
 import vm from 'node:vm';
 import manifest from './manifest.cjs';
 import {validateResource} from '../src/core/images.js';
+import {beginOutput} from './build-output.mjs';
 
 const rules = manifest();
 const materials = manifest.materials();
 const dev=process.argv.includes('--dev');
-const out=dev?'dist/developer/':'dist/2.4.0/';
-const unique=new Map();
+const version=JSON.parse(fs.readFileSync('package.json')).version;
+const {out,publish,cleanup}=beginOutput(dev?'developer':version);
+process.once('exit',cleanup);
+const hash=data=>createHash('sha256').update(data).digest('hex');
+const unique=new Map(), textureDigests=new Map();
+function textureDigest(file) {
+    if(!textureDigests.has(file)) textureDigests.set(file,hash(fs.readFileSync(decodeURIComponent(file))));
+    return textureDigests.get(file);
+}
 for(const entry of Object.values(materials.images)) {
-    const digest=createHash('sha256').update(fs.readFileSync(decodeURIComponent(entry.path))).digest('hex');
+    const digest=textureDigest(entry.path);
     if(!unique.has(digest)) unique.set(digest,entry.path);
     entry.path=unique.get(digest);
 }
 fs.mkdirSync(out,{recursive:true});
 const paths = new Set(Object.values(materials.images).map(image => image.path));
+const validated=new Set();
 for (const group of Object.values(rules)) {
     for (const [file,url] of Object.entries(group)) {
         if (/^resources\/(hulls|turrets)\/[^/]+\/meta\.info$/.test(url)) continue;
-        await validateResource(file, Uint8Array.from(fs.readFileSync(decodeURIComponent(url))).buffer);
+        const key=file+'\0'+url;
+        if(!validated.has(key)) {
+            await validateResource(file, Uint8Array.from(fs.readFileSync(decodeURIComponent(url))).buffer);
+            validated.add(key);
+        }
         if (!/^resources\/(hulls|turrets)\/[^/]+\/object\.3ds$/.test(url)) paths.add(url);
     }
 }
@@ -62,10 +75,9 @@ fs.writeFileSync(out+'labels.js','export const labels='+JSON.stringify(labels)+'
 for (const file of ['core/bridge.js','core/update.js','core/options.html','core/options.js','popup/popup.html','popup/popup.js'])
     fs.copyFileSync('src/'+file,out+path.basename(file));
 
-const hash=data=>createHash('sha256').update(data).digest('hex');
 const assets=new Map();
 for(const entry of Object.values(materials.images)) {
-    if(!assets.has(entry.path)) assets.set(entry.path,hash(fs.readFileSync(decodeURIComponent(entry.path))));
+    if(!assets.has(entry.path)) assets.set(entry.path,textureDigest(entry.path));
     entry.revision=assets.get(entry.path);
 }
 
@@ -101,7 +113,7 @@ const config = {
     icons:{512:'icon.png'}, action:{default_popup:'popup.html',default_icon:'icon.png'}, permissions:['storage','alarms'],
     background:{service_worker:'update.js'},options_page:'options.html',
     host_permissions:['https://api.github.com/*'],
-    manifest_version:3, name:dev?'PixelPast Developer':'PixelPast', version:JSON.parse(fs.readFileSync('package.json')).version,
+    manifest_version:3, name:dev?'PixelPast Developer':'PixelPast', version,
     description:'Классические текстуры для Танков Онлайн',
     content_scripts:['MAIN','ISOLATED'].map(world=>({
         matches, world, all_frames:true, run_at:'document_start',
@@ -110,4 +122,6 @@ const config = {
     web_accessible_resources:[{resources:['resources/*'],matches:['https://*.tankionline.com/*']}]
 };
 fs.writeFileSync(out+'manifest.json', JSON.stringify(config,null,2));
+publish();
+process.removeListener('exit',cleanup);
 console.log('Built PixelPast',config.version);

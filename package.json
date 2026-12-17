@@ -15,7 +15,7 @@
   "scripts": {
     "build:dev": "node tools/build.mjs --dev",
     "build": "node tools/build.mjs",
-    "test": "node tools/build.mjs && node tests/test.mjs && node tests/regression.mjs",
+    "test": "node tools/build.mjs && node tests/test.mjs && node tests/regression.mjs && node tests/build-output.mjs",
     "test:browser": "node tests/browser-test.mjs"
   }
 }
