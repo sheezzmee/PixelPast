@@ -1,17 +1,684 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><title>PixelPast · Карты</title>
-<style>body{max-width:540px;margin:6vh auto;padding:24px;background:#172127;color:#eef6f9;font:16px/1.6 system-ui}label,section{display:block;margin:12px 0}textarea,button,select{font:inherit;padding:6px;border-radius:6px}textarea{width:95%}button{background:#b4ed75;border:0;padding:8px 18px;cursor:pointer}a{color:#b4ed75}</style>
-<h1>PixelPast · Карты</h1>
-<form>
-<label>Сезон <select id="season"><option value="auto">Как в игре</option><option value="summer">Лето</option><option value="winter">Зима</option></select></label>
-<label><input type="checkbox" id="roads"> Дороги и мосты</label>
-<label><input type="checkbox" id="structures"> Здания и сооружения</label>
-<label><input type="checkbox" id="plants"> Растительность</label>
-<label><input type="checkbox" id="ground"> Земля и скалы</label>
-<label>Карты без замены текстур (ID через пробел)
-<textarea id="skip" rows="2"></textarea></label>
-<p>Для общих моделей сохраняются совместимые текстуры. Чтобы отключить и их, выключите замену моделей зданий в расширении.</p>
-<button>Сохранить</button> <output></output>
-</form>
-<h2>Диагностика</h2><section id="stats"></section>
-<a href="https://github.com/sheezzmee/PixelPast/releases" target="_blank" rel="noopener">Релизы на GitHub</a> <span id="release"></span>
-<script type="module" src="options.js"></script></html>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>PixelPast · Карты</title>
+<style>
+:root {
+  --bg-void: #080908;
+  --steel-top: #4f534e;
+  --steel-mid: #343734;
+  --steel-low: #272a27;
+  --steel-bot: #434742;
+  --steel-edge: #6f736d;
+  --steel-edge-hi: #8a8f88;
+  --steel-inner-hi: rgba(255, 255, 255, 0.24);
+  --steel-inner-lo: rgba(0, 0, 0, 0.58);
+
+  --crt-bg-top: #022101;
+  --crt-bg-bot: #001200;
+  --crt-border: #3da81f;
+  --crt-text: #7be85e;
+  --crt-text-dim: #5ec246;
+
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='0.14'/%3E%3C/svg%3E");
+  --font: Tahoma, "Segoe UI", Arial, sans-serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg-void);
+  color: #e9ede8;
+  font: 11px/1.35 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(110, 120, 105, 0.14), transparent 70%),
+    linear-gradient(180deg, #161816 0%, #090a09 18%, #070807 100%);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.garage {
+  width: 600px;
+  max-width: 100%;
+  min-height: 581px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 9px 9px;
+}
+
+@media (min-width: 640px) {
+  body {
+    align-items: center;
+    min-height: 100vh;
+    padding: 18px;
+  }
+  .garage {
+    min-height: 0;
+    border-radius: 7px;
+    border: 1px solid #353834;
+    background:
+      radial-gradient(ellipse 90% 40% at 50% 0%, rgba(110, 120, 105, 0.14), transparent 70%),
+      linear-gradient(180deg, #161816 0%, #090a09 18%, #070807 100%);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px #020302;
+  }
+}
+
+.options-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  margin-top: 9px;
+}
+
+.steel-panel {
+  position: relative;
+  padding: 13px 7px 7px;
+  background:
+    var(--noise),
+    linear-gradient(180deg, var(--steel-top) 0%, var(--steel-mid) 14%, var(--steel-low) 56%, var(--steel-bot) 100%);
+  border: 1px solid var(--steel-edge);
+  border-radius: 5px;
+  box-shadow:
+    0 0 0 1px #020302,
+    0 2px 5px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 var(--steel-inner-hi),
+    inset 1px 0 0 rgba(255, 255, 255, 0.1),
+    inset -1px 0 0 rgba(0, 0, 0, 0.42),
+    inset 0 -1px 0 var(--steel-inner-lo);
+}
+
+.panel-tab {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 148px;
+  height: 20px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    var(--noise),
+    linear-gradient(180deg, #5c605a 0%, #3d403c 45%, #484c47 100%);
+  border: 1px solid var(--steel-edge-hi);
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  box-shadow:
+    0 -1px 0 #020302,
+    -1px 0 0 #020302,
+    1px 0 0 #020302,
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  z-index: 2;
+  white-space: nowrap;
+}
+
+.panel-tab::after {
+  content: "";
+  position: absolute;
+  inset: 2px 3px 0;
+  background: linear-gradient(180deg, #121412 0%, #242724 70%, #1d201d 100%);
+  border: 1px solid #090a09;
+  border-bottom: none;
+  border-radius: 2px 2px 0 0;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.panel-tab span {
+  position: relative;
+  z-index: 1;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #edf1ec;
+  text-shadow: 0 1px 1px #000;
+  margin-top: 1px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background:
+    var(--noise),
+    linear-gradient(180deg, #2a2d2a 0%, #181a18 55%, #111311 100%);
+  border: 1px solid #454944;
+  box-shadow:
+    0 0 0 1px #020302,
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.brand-badge {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 45%, #24381f 0%, #0d140c 100%);
+  border: 1px solid #60695d;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.8),
+    0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.brand-badge img {
+  width: 19px;
+  height: 19px;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.xp-bar {
+  position: relative;
+  flex: 1;
+  height: 22px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #52cf18 0%, #2f9c08 48%, #1e7304 52%, #185c03 100%);
+  border: 1px solid #6ca856;
+  box-shadow:
+    0 0 0 1px #030403,
+    inset 0 1px 0 rgba(205, 255, 150, 0.72),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 9px;
+  min-width: 0;
+}
+
+.xp-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ecffe0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96), 0 0 4px rgba(0, 0, 0, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xp-sub {
+  font-size: 10.5px;
+  color: #d4f7c2;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+}
+
+.to-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 10px;
+  font: 700 10.5px/1 var(--font);
+  color: #ffffff;
+  text-decoration: none;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.85), 0 1px 1px rgba(0, 0, 0, 0.7);
+  background: linear-gradient(180deg, #767b75 0%, #555954 48%, #3b3f3a 52%, #292c28 100%);
+  border: 1px solid #101210;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition: filter 90ms ease;
+}
+
+.to-btn[hidden] {
+  display: none;
+}
+
+.to-btn:hover {
+  filter: brightness(1.13);
+}
+
+.to-btn:active {
+  background: linear-gradient(180deg, #2d302c 0%, #424641 100%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 1px 3px rgba(0, 0, 0, 0.7);
+  padding-top: 1px;
+}
+
+.to-btn.is-green {
+  height: 26px;
+  min-width: 132px;
+  font-size: 11px;
+  background: linear-gradient(180deg, #62c92b 0%, #3d9a12 48%, #256e05 52%, #1b5303 100%);
+  border-color: #0b2601;
+  box-shadow:
+    0 0 0 1px #82eb4b,
+    0 0 7px rgba(96, 224, 28, 0.36),
+    inset 0 1px 0 rgba(205, 255, 160, 0.78),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.42);
+}
+
+.to-btn.is-green:active {
+  background: linear-gradient(180deg, #216105 0%, #368710 100%);
+}
+
+.to-btn:focus-visible,
+.sw-row:has(:focus-visible),
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #9bff70;
+  outline-offset: 1px;
+}
+
+.to-btn svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8));
+}
+
+.crt-wrap {
+  padding: 1px;
+  background: #030703;
+  border-radius: 3px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.crt {
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(90, 255, 40, 0.018) 0px,
+      rgba(90, 255, 40, 0.018) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, var(--crt-bg-top) 0%, var(--crt-bg-bot) 100%);
+  border: 1px solid var(--crt-border);
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 16px rgba(36, 180, 12, 0.12),
+    inset 0 1px 0 rgba(120, 255, 70, 0.24);
+}
+
+.panel-grow {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-grow .crt-wrap,
+.panel-grow .crt {
+  flex: 1;
+}
+
+.season-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6fd652;
+  text-shadow: 0 1px 1px #000;
+}
+
+select, textarea {
+  font: 700 11px/1.35 var(--font);
+  color: #d8ffc7;
+  background: linear-gradient(180deg, #061e04 0%, #0a2d06 100%);
+  border: 1px solid #358a1c;
+  border-radius: 2px;
+  padding: 5px 7px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+select {
+  width: 220px;
+  height: 26px;
+  cursor: pointer;
+  padding-right: 22px;
+}
+
+select option {
+  background: #061c04;
+  color: #d8ffc7;
+}
+
+select:hover, textarea:hover {
+  border-color: #55cc2e;
+}
+
+textarea {
+  width: 100%;
+  font-family: Consolas, "Courier New", monospace;
+  font-weight: 400;
+  font-size: 11px;
+  resize: vertical;
+  min-height: 68px;
+  max-height: 140px;
+}
+
+textarea::placeholder {
+  color: #3f7d32;
+}
+
+.hint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.42;
+  color: var(--crt-text-dim);
+}
+
+.divider {
+  height: 1px;
+  background: #174a0b;
+  margin: 2px 0;
+}
+
+.sw-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sw-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(44, 49, 48, 0.55) 0%, rgba(22, 26, 25, 0.78) 100%);
+  border: 1px solid #3a4440;
+  color: #9ca8a4;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
+  transition: border-color 90ms ease, background 90ms ease;
+}
+
+.sw-row:hover {
+  border-color: #62706b;
+}
+
+.sw-row:has(:checked) {
+  background: linear-gradient(180deg, rgba(16, 62, 10, 0.65) 0%, rgba(7, 32, 4, 0.8) 100%);
+  border-color: #235c14;
+  color: #9bf07f;
+}
+
+.sw-row:has(:checked):hover {
+  border-color: #4dc429;
+  background: linear-gradient(180deg, rgba(24, 86, 15, 0.78) 0%, rgba(10, 44, 6, 0.88) 100%);
+}
+
+.sw-track {
+  position: relative;
+  width: 26px;
+  height: 13px;
+  flex: none;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #090d09 0%, #171d17 100%);
+  border: 1px solid #4d5852;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.sw-track::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 10px;
+  height: 9px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #7d8582 0%, #4d5451 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 110ms ease, background 110ms ease;
+}
+
+.sw-row:has(:checked) .sw-track {
+  background: linear-gradient(180deg, #072903 0%, #134a08 100%);
+  border-color: #46a825;
+}
+
+.sw-row:has(:checked) .sw-track::after {
+  transform: translateX(12px);
+  background: linear-gradient(180deg, #9eff75 0%, #39b80d 65%, #237d04 100%);
+  box-shadow: 0 0 4px rgba(105, 255, 45, 0.7), inset 0 1px 0 rgba(235, 255, 215, 0.85);
+}
+
+.diag-box {
+  padding: 8px 10px;
+  border-radius: 2px;
+  background: rgba(0, 12, 0, 0.78);
+  border: 1px solid #1a4f0d;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #8cf26f;
+  text-shadow: 0 0 4px rgba(80, 230, 30, 0.22);
+  user-select: text;
+}
+
+.diag-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.release-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffe38f;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #6e4a05 0%, #452c02 100%);
+  border: 1px solid #c9921e;
+  text-shadow: 0 1px 1px #000;
+}
+
+.release-badge:empty {
+  display: none;
+}
+
+.footbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -9px;
+}
+
+.status-slot {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: linear-gradient(180deg, #061405 0%, #091d07 100%);
+  border: 1px solid #2b4a24;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+output {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #84ff52;
+  text-shadow: 0 0 6px rgba(95, 255, 35, 0.35), 0 1px 1px #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+output:empty {
+  display: none;
+}
+
+.status-idle {
+  font-size: 10px;
+  color: #8cc47d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+output:not(:empty) + .status-idle {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .to-btn, .sw-row, .sw-track::after {
+    transition: none;
+  }
+}
+</style>
+</head>
+<body>
+<main class="garage">
+  <header class="topbar">
+    <div class="brand-badge" aria-hidden="true">
+      <img src="icon.png" alt="">
+    </div>
+    <div class="xp-bar">
+      <h1 class="xp-title">PixelPast · Настройки карт</h1>
+      <span class="xp-sub">Параметры</span>
+    </div>
+    <button class="to-btn" type="button" id="btn-back" hidden>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.5 3.5L5.5 8l5 4.5"/>
+      </svg>
+      <span>В гараж</span>
+    </button>
+  </header>
+
+  <form class="options-form">
+    <div class="steel-panel panel-grow">
+      <div class="panel-tab"><span>Настройки карт</span></div>
+      <div class="crt-wrap">
+        <div class="crt">
+          <label class="season-row" for="season">
+            <span class="field-label">Сезон оформления карт</span>
+            <select id="season">
+              <option value="auto">Как в игре</option>
+              <option value="summer">Лето</option>
+              <option value="winter">Зима</option>
+            </select>
+          </label>
+          <div class="divider"></div>
+          <div class="sw-grid">
+            <label class="sw-row" for="roads">
+              <span>Дороги и мосты</span>
+              <input class="sr-only" type="checkbox" id="roads">
+              <span class="sw-track" aria-hidden="true"></span>
+            </label>
+            <label class="sw-row" for="structures">
+              <span>Здания и сооружения</span>
+              <input class="sr-only" type="checkbox" id="structures">
+              <span class="sw-track" aria-hidden="true"></span>
+            </label>
+            <label class="sw-row" for="plants">
+              <span>Растительность</span>
+              <input class="sr-only" type="checkbox" id="plants">
+              <span class="sw-track" aria-hidden="true"></span>
+            </label>
+            <label class="sw-row" for="ground">
+              <span>Земля и скалы</span>
+              <input class="sr-only" type="checkbox" id="ground">
+              <span class="sw-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="divider"></div>
+          <label class="field" for="skip">
+            <span class="field-label">Карты без замены текстур (ID через пробел)</span>
+            <textarea id="skip" rows="3" placeholder="Например: 10001913 10001928"></textarea>
+          </label>
+          <p class="hint">Для общих моделей сохраняются совместимые текстуры. Чтобы отключить и их, выключите замену моделей зданий в расширении.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="steel-panel">
+      <div class="panel-tab"><span>Диагностика</span></div>
+      <div class="crt-wrap">
+        <div class="crt">
+          <section class="diag-box" id="stats" aria-label="Диагностика"></section>
+          <div class="diag-foot">
+            <span class="release-badge" id="release"></span>
+            <a class="to-btn" href="https://github.com/sheezzmee/PixelPast/releases" target="_blank" rel="noopener">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6.5 3.5h6v6M12.2 3.8L6 10M11 10.5v2H3.5V5h2"/>
+              </svg>
+              <span>Релизы на GitHub</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footbar">
+      <button class="to-btn is-green" type="submit">Сохранить</button>
+      <div class="status-slot">
+        <output aria-live="polite"></output>
+        <span class="status-idle">После изменений перезагрузите игру.</span>
+      </div>
+    </footer>
+  </form>
+</main>
+<script type="module" src="options.js"></script>
+</body>
+</html>

@@ -35,7 +35,16 @@ async function read(promise, signal) {
 }
 
 export default class Resources {
-    constructor(page, files, materials, load, revision='dev', disabled) {
+    constructor(page, files, materials, load, revision='dev', disabled, onServe) {
+        function selectedGrade(off,unit) {
+            for(const grade of ['m0','m1','m2']) if(off.has('grade:'+unit+'='+grade)) return grade;
+        }
+        this.readFile = async (name, path) => {
+            const bytes = await load(path);
+            await validateResource(name, bytes);
+            return bytes;
+        };
+        this.dropGroups = () => groups.clear();
         const registry = new MeshRegistry(materials);
         const pairs=new Pairs(materials);
         const maps = new Map();
@@ -179,6 +188,11 @@ export default class Resources {
                     const tank=resourceCategory==='turrets'||resourceCategory==='hulls';
                     if(excluded.has(resourceCategory) || (tank && (excluded.has('*') || excluded.has(resourceCategory+'/'+name))))
                         return original();
+                    if(tank) {
+                        const wanted=selectedGrade(excluded,resourceCategory+'/'+name);
+                        const alt=wanted && materials.variants?.[resourceCategory+'/'+name+'/'+wanted];
+                        if(alt && Object.hasOwn(alt,file)) group=alt;
+                    }
                     const linked = group['object.3ds'] || group['object.a3d'];
                     const batch = key + '/' + version + (linked ? '' : '/' + file);
                     // Only serve a replacement after all matching parts are available.
@@ -202,7 +216,12 @@ export default class Resources {
                         }
                         if(!parts.failed) {
                             const {bytes,type}=parts.data[file];
-                            return new page.Response(bytes,{headers:{'Content-Type':type}});
+                            const response=new page.Response(bytes,{headers:{'Content-Type':type}});
+                            if(tank && onServe && (file==='lightmap.webp'||file==='object.a3d')) {
+                                const segs=group[file].split('/');
+                                onServe(resourceCategory+'/'+name,file,bytes,response,segs.length===5?segs[3]:'m3');
+                            }
+                            return response;
                         }
                     }
                     return original();

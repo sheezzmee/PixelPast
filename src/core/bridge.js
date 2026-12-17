@@ -13,6 +13,21 @@
     if (settings.nativeTanks) disabled.push('*');
     for(const id of settings.skip||[]) disabled.push('map:'+id);
     disabled.push('season:'+(settings.season||'auto'));
+    function cleanGrades(raw) {
+        const out={};
+        if(raw && typeof raw==='object') {
+            for(const [key,grade] of Object.entries(raw))
+                if(/^(hulls|turrets)\/[a-z0-9_-]+$/i.test(key) && /^m[0-2]$/.test(grade)) out[key]=grade;
+        }
+        return out;
+    }
+    for(const [key,grade] of Object.entries(cleanGrades(settings.grades)))
+        disabled.push('grade:'+key+'='+grade);
+    chrome.storage.onChanged?.addListener((changes,area)=>{
+        if(area!=='local' || !changes.grades) return;
+        const detail=JSON.stringify(cleanGrades(changes.grades.newValue));
+        window.dispatchEvent(new CustomEvent('pixelpast:grades',{detail}));
+    });
     const stats={errors:0,unknown:0,ktx:0};
     let timer;
     window.addEventListener('pixelpast:stats',({detail})=>{

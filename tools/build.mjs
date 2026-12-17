@@ -1,5 +1,5 @@
 import {describeTank} from '../src/tanks/recognize.js';
-import {buildTanks} from './tank-a3d.mjs';
+import {buildTanks,writeTank} from './tank-a3d.mjs';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,7 +61,9 @@ for(const file of ['assets/icon.png','LICENSE']) fs.copyFileSync(file,out+path.b
 
 
 const labels={hulls:{},turrets:{}};
+const grades={};
 materials.profiles=[];
+materials.variants={};
 for(const [type,items] of Object.entries(labels)) {
     for(const [name,entry] of Object.entries(manifest.catalog[type])) {
         items[name]=entry.label||name;
@@ -69,9 +71,28 @@ for(const [type,items] of Object.entries(labels)) {
         const raw=fs.readFileSync(out+rules[id]['object.a3d']);
         const profile=describeTank(Uint8Array.from(raw).buffer);
         materials.profiles.push({...profile,id,aliases:[name,...(entry.aliases||[])]});
+        const unit=type+'/'+name;
+        const available=[];
+        for(const grade of ['m0','m1','m2']) {
+            const base='resources/'+unit+'/'+grade+'/';
+            const src=fs.existsSync(base+'object.a3d')?'object.a3d':(fs.existsSync(base+'object.3ds')?'object.3ds':null);
+            if(!src || !fs.existsSync(base+'lightmap.webp')) continue;
+            await validateResource('lightmap.webp',Uint8Array.from(fs.readFileSync(base+'lightmap.webp')).buffer);
+            await validateResource(src,Uint8Array.from(fs.readFileSync(base+src)).buffer);
+            fs.mkdirSync(out+base,{recursive:true});
+            fs.copyFileSync(base+'lightmap.webp',out+base+'lightmap.webp');
+            writeTank(out,base+src,{normalize:true});
+            await validateResource('object.a3d',Uint8Array.from(fs.readFileSync(out+base+'object.a3d')).buffer);
+            await validateResource('meta.info',Uint8Array.from(fs.readFileSync(out+base+'a3d.info')).buffer);
+            materials.variants[unit+'/'+grade]={'meta.info':base+'a3d.info','lightmap.webp':base+'lightmap.webp','object.a3d':base+'object.a3d'};
+            available.push(grade);
+        }
+        available.push('m3');
+        grades[unit]=available;
     }
 }
-fs.writeFileSync(out+'labels.js','export const labels='+JSON.stringify(labels)+';');
+if(Object.keys(materials.variants).length) console.log(Object.keys(materials.variants).length,'legacy grade variants packaged');
+fs.writeFileSync(out+'labels.js','export const labels='+JSON.stringify(labels)+';export const grades='+JSON.stringify(grades)+';');
 for (const file of ['core/bridge.js','core/update.js','core/options.html','core/options.js','popup/popup.html','popup/popup.js'])
     fs.copyFileSync('src/'+file,out+path.basename(file));
 
@@ -105,7 +126,7 @@ const bundle="(() => { 'use strict';\n"+
     'const PIXELPAST_WORKER='+JSON.stringify(worker)+';\n'+
     'const PIXELPAST_REVISION='+JSON.stringify(hash(worker+pairCode))+';\n'+
     modules(['maps/cache'])+renderer+pairCode+
-    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/index'])+inspector+'})();';
+    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/hotswap','core/index'])+inspector+'})();';
 new vm.Script(bundle);
 fs.writeFileSync(out+'main.js',bundle);
 const matches = ['https://tankionline.com/play*','https://*.tankionline.com/browser-public/*','https://*.tankionline.com/play/*'];
