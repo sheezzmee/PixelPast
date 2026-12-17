@@ -64,11 +64,9 @@ node tests/browser-test.mjs
 
 GitHub Actions собирает и проверяет ZIP при push и pull request. Метка вида v2.4.0 должна совпадать с package.json. Для неё после успешной проверки создаётся черновик GitHub Release. Публикация выполняется вручную.
 
-Обработка карт и часть тестов адаптированы из [тестового исправления](https://github.com/ddjkdjkdjjsaaa/dfgffdasdgfdfxd/tree/71330a454d70b066ce17a1730008fceb04531d76).
-
-Discord — **sheezzmee**
-
 ## Участвовали в разработке
+
+- батя chatgpt astra6.3
 
 - **sabaka-babaka**
 - **runas.exe**
