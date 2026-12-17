@@ -16,7 +16,7 @@ const aligned=b=>join([b,Buffer.alloc((4-b.length%4)%4)]);
 const text=s=>join([ints(Buffer.byteLength(s)),aligned(Buffer.from(s))]);
 const chunk=(tag,body)=>join([ints(tag,body.length),body]);
 
-function parse(b) {
+function parse(b,normalize=false) {
     const objects=[];
     const vector=(p,n)=>Array.from({length:n},(_,i)=>b.readFloatLE(p+i*4));
     function walk(start,end,obj) {
@@ -44,7 +44,7 @@ function parse(b) {
         }
     }
     walk(0,b.length);
-    assert(/^(turret|hull)$/i.test(objects[0].name));
+    assert((normalize?/^(turret|hull)/i:/^(turret|hull)$/i).test(objects[0].name));
     return objects;
 }
 
@@ -76,13 +76,24 @@ function mesh({origin,xyz,faces,uv}) {
         ints(1,indices.length),aligned(numbers(indices,2,'writeUInt16LE'))]);
 }
 
-export function convertTank(source) {
-    const objects=parse(source);
+export function convertTank(source,{normalize=false}={}) {
+    const raw=parse(source,normalize);
     const collision=o=>/^(Box\d+|boundbox)$/i.test(o.name);
-    const geometry=objects.filter(o=>collision(o)||!/^(laser|mount\d*|muzzle\d*|fmnt|smk_[lr]|exh_[lr])$/i.test(o.name));
+    const helper=o=>/^(laser|mount\d*|muzzle\d*|fmnt|smk_[lr]|exh_[lr])$/i.test(o.name);
+    const root=raw[0];
+    let objects=raw;
+    if (normalize) {
+        root.name=/^hull/i.test(root.name)?'hull':'turret';
+        objects=[root,...raw.slice(1).filter(o=>collision(o)||helper(o)).map(o=>{
+            if (/^muzzle0$/i.test(o.name)) o.name='muzzle01';
+            return o;
+        })];
+    }
+    const geometry=objects.filter(o=>collision(o)||!helper(o));
     // Keep vertices relative to each pivot, and child pivots relative to the root.
-    const position=o=>o===objects[0]?o.origin:sub(o.origin,objects[0].origin);
-    const material=objects[0].name.toLowerCase()==='hull'?'hull':'tank_2j';
+    // Normalized legacy exports re-center non-zero 3dsMax scene pivots to origin.
+    const position=o=>o===root?(normalize?[0,0,0]:o.origin):sub(o.origin,root.origin);
+    const material=root.name.toLowerCase()==='hull'?'hull':'tank_2j';
     const materials=chunk(4,join([ints(2),text(material),floats(.6,.6,.6),text('lightmap.webp'),
         text('Default'),floats(.7,.7,.7),text('')]));
     const meshes=chunk(2,join([ints(geometry.length),...geometry.map(mesh)]));
@@ -95,19 +106,21 @@ export function convertTank(source) {
     return join([Buffer.from('A3D\0'),ints(3,1,body.length),body]);
 }
 
+export function writeTank(out,sourcePath,{normalize=false}={}) {
+    const base=sourcePath.slice(0,-'object.3ds'.length);
+    const source=fs.readFileSync(sourcePath);
+    const model=sourcePath.endsWith('.a3d')?source:convertTank(source,{normalize});
+    const meta=['lightmap.webp','object.a3d'].map(name=>{
+        const bytes=name==='object.a3d'?model:fs.readFileSync(base+name);
+        return {name,size:bytes.length,md5:createHash('md5').update(bytes).digest('hex')};
+    });
+    fs.writeFileSync(out+base+'object.a3d',model);
+    fs.writeFileSync(out+base+'a3d.info',JSON.stringify(meta));
+}
+
 export function buildTanks(out,rules) {
     const paths=new Set(Object.values(rules).map(g=>g['object.a3d'] ?? g['object.3ds'])
         .filter(p=>/^resources\/(hulls|turrets)\//.test(p)));
-    for (const path of paths) {
-        const base=path.slice(0,-'object.3ds'.length);
-        const source=fs.readFileSync(path);
-        const model=path.endsWith('.a3d')?source:convertTank(source);
-        const meta=['lightmap.webp','object.a3d'].map(name=>{
-            const bytes=name==='object.a3d'?model:fs.readFileSync(base+name);
-            return {name,size:bytes.length,md5:createHash('md5').update(bytes).digest('hex')};
-        });
-        fs.writeFileSync(out+base+'object.a3d',model);
-        fs.writeFileSync(out+base+'a3d.info',JSON.stringify(meta));
-    }
+    for (const path of paths) writeTank(out,path);
     console.log(paths.size,'A3D tank models packaged');
 }
