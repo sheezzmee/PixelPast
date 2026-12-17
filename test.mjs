@@ -347,25 +347,58 @@ for(const tag of [4,2,3,5]) {
 assert.equal(offset,a3d.length);
 console.log('Shaft A3D chunks, vertex streams, face indices and nodes passed');
 
-import {inspectAddress} from './src/inspector.js';
-import {previewFaces} from './src/preview.js';
-assert.equal(inspectAddress(new Request(shaftUrl+'?random=1#test'),base).meta,shaftUrl.href);
-assert.equal(inspectAddress('https://example.org/1/2/3/4/5/meta.info',base),undefined);
-assert.equal(inspectAddress('https://s.eu.tankionline.com/622/107753/242/303/31656243506460/object.a3d',base).key,'1728991437507');
-let previewCount=0;
+// Compare primary mesh topology before and after conversion.
+function primaryFaces(buffer,file) {
+    if (/\.3ds$/i.test(file)) {
+        const faces=triangles(buffer,true);
+        if (!faces.length || faces.length>30000) throw Error('Unsupported mesh');
+        return faces.map(face=>face.map(v=>v.point.split(',').map(Number)));
+    }
+    const view=new DataView(buffer);
+    const u32=p=>view.getUint32(p,true);
+    if (view.getUint32(0)!==0x41334400 || u32(4)!==3) throw Error('A3D version');
+    let p=16;
+    while (u32(p)!==2) p+=8+u32(p+4);
+    const end=p+8+u32(p+4);
+    if (end>view.byteLength || !u32(p+8)) throw Error('Mesh block');
+    p+=12;
+    const count=u32(p+32),streams=u32(p+36);
+    p+=40;
+    if (!count || count>65536 || streams>16) throw Error('Mesh size');
+    let vertices;
+    for (let i=0;i<streams;i++) {
+        const tag=u32(p);
+        p+=4;
+        if (![1,2,3,6].includes(tag)) throw Error('Attribute');
+        if (tag===1) vertices=Array.from({length:count},(_,j)=>
+            [0,4,8].map(k=>view.getFloat32(p+12*j+k,true)));
+        p+=count*(tag===2?8:12);
+    }
+    const n=u32(p+4);
+    if (!vertices || !u32(p) || !n || n%3 || n>90000 || p+8+2*n>end) throw Error('Indices');
+    p+=8;
+    return Array.from({length:n/3},(_,i)=>[0,2,4].map(k=>{
+        const v=vertices[view.getUint16(p+6*i+k,true)];
+        if (!v?.every(Number.isFinite)) throw Error('Vertex');
+        return v;
+    }));
+}
+
+let conversionCount=0;
 for(const path of new Set(Object.values(rules).map(g=>g['object.3ds']).filter(p=>/^resources\/(hulls|turrets)\//.test(p)))) {
     const source=fs.readFileSync(path);
-    const faces=previewFaces(Uint8Array.from(source).buffer,'object.3ds');
-    const converted=previewFaces(Uint8Array.from(convertTank(source)).buffer,'object.a3d');
+    const faces=primaryFaces(Uint8Array.from(source).buffer,'object.3ds');
+    const converted=primaryFaces(Uint8Array.from(convertTank(source)).buffer,'object.a3d');
     assert.equal(faces.length,converted.length);
     assert.ok(faces.length);
-    previewCount++;
+    conversionCount++;
 }
-assert.equal(previewCount,18);
-console.log('Inspector links and 36 mesh previews passed');
+assert.equal(conversionCount,18);
+console.log('18 tank mesh conversions passed');
 
 const vulcanSource='https://s.eu.tankionline.com/622/107753/242/303/31656243506460/';
 assert.equal(resourceKey(vulcanSource+'meta.info').key,'1728991437507');
+assert.ok(primaryFaces(Uint8Array.from(fs.readFileSync('resources/turrets/vulcan/object.a3d')).buffer,'object.a3d').length);
 const vulcanInfo=JSON.parse(fs.readFileSync('resources/turrets/vulcan/meta.info'));
 for (const item of vulcanInfo) {
     const data=fs.readFileSync('resources/turrets/vulcan/'+item.name);

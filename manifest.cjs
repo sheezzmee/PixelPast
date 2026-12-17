@@ -8,7 +8,6 @@ module.exports = function manifest() {
         for (const name of files) {
             const relative = name.replaceAll('\\', '/');
             const target = path.posix.join(path.posix.dirname(file), relative);
-            if (target === 'resources/maps/meta.json') continue;
             if (/\.json$/.test(relative)) {
                 visit(target);
                 continue;
