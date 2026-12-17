@@ -10,7 +10,7 @@ import {validateResource} from '../src/core/images.js';
 const rules = manifest();
 const materials = manifest.materials();
 const dev=process.argv.includes('--dev');
-const out=dev?'dist/developer-2.4.1/':'dist/2.4.1/';
+const out=dev?'dist/developer-2.5.0/':'dist/2.5.0/';
 const unique=new Map();
 for(const entry of Object.values(materials.images)) {
     const digest=createHash('sha256').update(fs.readFileSync(decodeURIComponent(entry.path))).digest('hex');
@@ -63,6 +63,17 @@ for (const file of ['core/bridge.js','core/update.js','core/options.html','core/
     fs.copyFileSync('src/'+file,out+path.basename(file));
 
 const hash=data=>createHash('sha256').update(data).digest('hex');
+// Check the final converted files, including generated metadata.
+materials.verified={};
+for(const group of Object.values(rules)) {
+    if(!group['object.a3d'] && !group['object.3ds']) continue;
+    for(const [name,url] of Object.entries(group)) {
+        if(materials.verified[url]) continue;
+        const raw=fs.readFileSync(out+decodeURIComponent(url));
+        const type=await validateResource(name,Uint8Array.from(raw).buffer);
+        materials.verified[url]={type,hash:hash(raw)};
+    }
+}
 const assets=new Map();
 for(const entry of Object.values(materials.images)) {
     if(!assets.has(entry.path)) assets.set(entry.path,hash(fs.readFileSync(decodeURIComponent(entry.path))));
@@ -104,7 +115,7 @@ const config = {
     icons:{512:'icon.png'}, action:{default_popup:'popup.html',default_icon:'icon.png'}, permissions:['storage','alarms'],
     background:{service_worker:'update.js'},options_page:'options.html',
     host_permissions:['https://api.github.com/*'],
-    manifest_version:3, name:dev?'PixelPast Developer':'PixelPast', version:JSON.parse(fs.readFileSync('package.json')).version,
+    manifest_version:3, name:dev?'PixelPast Performance Developer':'PixelPast Performance', version:JSON.parse(fs.readFileSync('package.json')).version,
     description:'Классические текстуры для Танков Онлайн',
     content_scripts:['MAIN','ISOLATED'].map(world=>({
         matches, world, all_frames:true, run_at:'document_start',

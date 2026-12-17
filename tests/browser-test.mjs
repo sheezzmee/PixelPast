@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const temp = fs.mkdtempSync(path.join(os.tmpdir(),'pixelpast-'));
 const ext = path.join(temp,'extension');
 const dev=process.env.PIXELPAST_DEV==='1';
-fs.cpSync(dev?'dist/developer-2.4.1':'dist/2.4.1',ext,{recursive:true});
+fs.cpSync(dev?'dist/developer-2.5.0':'dist/2.5.0',ext,{recursive:true});
 // Route the cache through the loopback fixture in the temporary copy only.
 const bundle=ext+'/main.js';
 fs.writeFileSync(bundle,fs.readFileSync(bundle,'utf8').replace('.test(url.origin) ||','.test(url.origin) && url.hostname!=="127.0.0.1" ||'));
@@ -72,7 +72,22 @@ try {
         if(response.url!==location.origin+path) throw Error('Asset URL');
         return response.text();
     };
-    if(await asset(4)!=='1' || await asset(4)!=='1') throw Error('Repeated download');
+    const burst=await Promise.all(Array.from({length:16},()=>asset(4)));
+    if(burst.some(value=>value!=='1') || await asset(4)!=='1') throw Error('Repeated download');
+    const db=await new Promise((resolve,reject)=>{
+        const req=indexedDB.open('PixelPast-resources');
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>reject(req.error);
+    });
+    const seed=db.transaction('files','readwrite');
+    for(let i=0;i<32;i++) {
+        const key=location.origin+'/0/1/2/3/7/test'+i+'.bin'+String.fromCharCode(10)+'*/*';
+        seed.objectStore('files').put({blob:new Blob(['ok']),size:2,time:Date.now(),headers:[]},key);
+    }
+    await new Promise((resolve,reject)=>{seed.oncomplete=resolve;seed.onabort=reject});
+    db.close();
+    const files=await Promise.all(Array.from({length:32},(_,i)=>fetch('/0/1/2/3/7/test'+i+'.bin').then(r=>r.text())));
+    if(files.some(value=>value!=='ok')) throw Error('Batched IDB read');
     const next=document.createElement('iframe');
     next.src='/second';
     const reopened=new Promise(resolve=>{
@@ -116,7 +131,7 @@ try {
         Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{report=text}}});
         copy.click();
         await Promise.resolve();
-        for(const label of ['IDB · попадание','IDB · промах','Обход · Range','Атлас · кэш','Атлас · worker','Модель · чтение','С последнего запроса map.bin'])
+        for(const label of ['макс. ключей в транзакции 32','RAM · попадание','Запросы · объединено','IDB · попадание','IDB · промах','Обход · Range','Атлас · кэш','Атлас · worker','Модель · чтение','С последнего запроса map.bin'])
             if(!report.includes(label)) throw Error('Missing '+label+' '+report);
         if(report.includes('127.0.0.1') || report.includes('sound.ogg') || report.includes('http:')) throw Error('URL in report');
         navigator.clipboard.writeText=async()=>{throw Error('Denied')};
@@ -137,7 +152,7 @@ const server=http.createServer((req,res)=>{
     if(req.url==='/popup.html') {
         res.setHeader('Content-Type','text/html; charset=utf-8');
         return res.end(fs.readFileSync(ext+'/popup.html','utf8').replace('<script src=',
-            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.4.1"})}</script><script src='));
+            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.5.0"})}</script><script src='));
     }
     if(['/popup.js','/labels.js'].includes(req.url)) {
         res.setHeader('Content-Type','text/javascript');

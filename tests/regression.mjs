@@ -8,7 +8,7 @@ import {planAtlas} from '../src/maps/atlas.js';
 import {atlasKey} from '../src/maps/cache.js';
 
 const rules=manifest(),materials=manifest.materials();
-const dir='dist/2.4.1/';
+const dir='dist/2.5.0/';
 const read=path=>Uint8Array.from(fs.readFileSync(dir+decodeURIComponent(path))).buffer;
 const profiles=[];
 for(const type of ['hulls','turrets']) for(const [name,entry] of Object.entries(manifest.catalog[type])) {
@@ -81,11 +81,11 @@ let alarm,badge,tag;
 const noop={addListener(){}};
 vm.runInNewContext(fs.readFileSync(dir+'update.js','utf8'),{
     AbortSignal,fetch:async()=>Response.json({tag_name:tag}),
-    chrome:{runtime:{getManifest:()=>({version:'2.4.1'}),onInstalled:noop,onStartup:noop},
+    chrome:{runtime:{getManifest:()=>({version:'2.5.0'}),onInstalled:noop,onStartup:noop},
         storage:{local:{set(){}}},alarms:{onAlarm:{addListener:fn=>alarm=fn}},
         action:{setBadgeText:({text})=>badge=text,setTitle(){}}}
 });
-for(const version of ['v2.10.0','v2.4.1','v2.3.8','v3.0.0-beta']) {
+for(const version of ['v2.10.0','v2.5.0','v2.3.8','v3.0.0-beta']) {
     tag=version;
     await alarm({name:'release'});
     assert.equal(badge,tag==='v2.10.0'?'NEW':'');
@@ -103,3 +103,42 @@ for(const option of [{headers:{Authorization:'test'}},{headers:{range:'bytes=0-5
 for(const url of [cdn+'sound.ogg?temporary=1',cdn.replace('s.eu','other')+'meta.info','https://s.eu.tankionline.com/play/'])
     assert.equal(assetKey(url),undefined);
 console.log('Versioned public CDN requests and cache exclusions passed');
+
+import {AssetMemory} from '../src/core/asset-cache.js';
+const ram=new AssetMemory(10);
+ram.put('a',{size:4});
+ram.put('b',{size:5});
+assert.equal(ram.get('a').size,4);
+ram.put('c',{size:6});
+assert.equal(ram.get('b'),undefined);
+assert.equal(ram.size,10);
+ram.put('d',{size:11});
+assert.equal(ram.get('d'),undefined);
+ram.clear();
+assert.equal(ram.size,0);
+console.log('RAM eviction and clear passed');
+
+import {warmAssets,assetFetch} from '../src/core/asset-cache.js';
+const warmKey=assetKey(cdn+'warm.bin');
+const operations=[];
+const fakeStore={get(key) {
+    operations.push(key);
+    const req={result:key==='frequent'?[[warmKey,10],[assetKey(cdn+'missing.bin'),2]]:
+        key===warmKey?{size:4,blob:new Blob(['warm']),headers:[]}:undefined};
+    queueMicrotask(()=>req.onsuccess());
+    return req;
+}};
+globalThis.indexedDB={open(){
+    const req={result:{transaction:()=>({objectStore:()=>fakeStore})}};
+    queueMicrotask(()=>req.onsuccess());
+    return req;
+}};
+const idle=[];
+await warmAssets(fn=>idle.push(fn));
+while(idle.length) await idle.shift()();
+assert.equal(operations.length,3);
+const local=assetFetch(()=>assert.fail('Warmup must not download'),cdn,new Set());
+assert.equal(await (await local(cdn+'warm.bin')).text(),'warm');
+assert.equal(operations.length,3);
+delete globalThis.indexedDB;
+console.log('Idle prefetch and RAM reuse passed');

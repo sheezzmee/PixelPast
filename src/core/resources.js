@@ -36,6 +36,44 @@ async function read(promise, signal) {
 
 export default class Resources {
     constructor(page, files, materials, load, revision='dev', disabled) {
+        // Preflighted files have already passed structural checks during packaging.
+        // Match the exact bytes once and share verification across IDs and versions.
+        const checked=new Map();
+        async function part(name,path) {
+            const expected=materials.verified?.[path];
+            const bytes=await load(path);
+            if(!expected) return {bytes,type:await validateResource(name,bytes)};
+            const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+            const hash=Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('');
+            if(hash!==expected.hash) throw Error('Packaged model checksum mismatch');
+            return {bytes,type:expected.type};
+        }
+        function verified(name,path) {
+            if(!materials.verified?.[path]) return part(name,path);
+            if(!checked.has(path)) {
+                const pending=part(name,path);
+                checked.set(path,pending);
+                pending.catch(()=>checked.delete(path));
+            }
+            return checked.get(path);
+        }
+        this.prepareModels=(off,idle)=>{
+            const queue=Object.keys(materials.verified||{}).filter(path=>{
+                const [,type,name]=path.split('/');
+                return ['turrets','hulls'].includes(type) && !off.has(type) && !off.has(type+'/'+name);
+            });
+            if(off.has('*') || !queue.length) return;
+            async function step() {
+                const paths=queue.splice(0,4).filter(path=>!checked.has(path));
+                await Promise.allSettled(paths.map(async path=>{
+                    /*DEV const begin=performance.now();*/
+                    await verified(path.split('/').pop(),path);
+                    /*DEV profiler.timed("Фон · части моделей",begin);*/
+                }));
+                if(queue.length) idle(step);
+            }
+            idle(step);
+        };
         const registry = new MeshRegistry(materials);
         const pairs=new Pairs(materials);
         const maps = new Map();
@@ -185,8 +223,8 @@ export default class Resources {
                     if (!groups.has(batch)) {
                         if (groups.size >= 32) groups.delete(groups.keys().next().value);
                         const pending = Object.entries(linked ? group : {[file]: group[file]}).map(async ([name,path])=>{
-                            /*DEV const modelStart=performance.now();*/const bytes=await load(path);
-                            const type=await validateResource(name,bytes);/*DEV if(linked) profiler.timed("Модель · чтение и проверка частей",modelStart,bytes.byteLength);*/return [name,{bytes,type}];
+                            /*DEV const modelStart=performance.now();*/const data=await verified(name,path);
+                            /*DEV if(linked) profiler.timed("Модель · чтение и проверка частей",modelStart,data.bytes.byteLength);*/return [name,data];
                         });
                         groups.set(batch, Promise.all(pending).then(entries => ({data: Object.fromEntries(entries), served: new Set()})).catch(error => {
                             report('errors'); console.warn('[PixelPast]', key, error);

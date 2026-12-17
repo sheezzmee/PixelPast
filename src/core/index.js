@@ -1,4 +1,4 @@
-import {assetFetch,clearAssets} from './asset-cache.js';
+import {assetFetch,clearAssets,warmAssets} from './asset-cache.js';
 import {category, seasonal} from '../maps/preferences.js';
 import {clearCache} from '../maps/cache.js';
 import Resources from './resources.js';
@@ -51,10 +51,16 @@ async function load(path) {
 }
 const settings=root.then(base=>base?disabled:new Set(['cache']));
 window.fetch=assetFetch(nativeFetch,document.baseURI,settings);
-new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load, PIXELPAST_REVISION,root.then(()=>disabled));
+const resources=new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load, PIXELPAST_REVISION,root.then(()=>disabled));
 
 root.then(base=>{
-    if(!base || !window.requestIdleCallback || disabled.has('maps')) return;
+    if(!base || !window.requestIdleCallback) return;
+    const idle=fn=>window.requestIdleCallback(fn);
+    if(!disabled.has('cache')) {
+        resources.prepareModels(disabled,idle);
+        idle(()=>warmAssets(idle).catch(()=>{}));
+    }
+    if(disabled.has('maps')) return;
     window.requestIdleCallback(()=>{
         for(const key of ['Land Tiles/asp_1','Land Tiles/grass','Trees/tree01','Cliffs/cliff_0']) {
             if(disabled.has(category(key))) continue;

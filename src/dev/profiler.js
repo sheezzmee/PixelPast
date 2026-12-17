@@ -2,7 +2,7 @@
 export function createProfiler(version) {
     const now=()=>performance.now();
     const session={start:0,rows:new Map()};
-    let battle,cache='?',maps=0;
+    let keys=0,largest=0,battle,cache='?',maps=0;
     const observers=[];
     function record(label,ms=0,bytes=0,start=now()) {
         for(const scope of [session,battle]) {
@@ -36,6 +36,16 @@ export function createProfiler(version) {
         const add=label=>record(label,duration,transferSize,startTime);
         add('HTTP · всего');
         add('HTTP · '+kind);
+        if(kind==='img') {
+            const url=new URL(entry.name);
+            const ext=/\.(webp|png|jpe?g|avif|gif|svg)$/i.exec(url.pathname)?.[1]?.toLowerCase();
+            add('img · '+(ext||'прочий формат'));
+            add('img · '+(url.origin===location.origin?'сайт игры':
+                /\.tankionline\.com$/.test(url.hostname)?'домен игры':'сторонний домен'));
+            if(url.search) add('img · с параметрами');
+            if(/\/(?:[0-7]+\/){5}[^/]+$/.test(url.pathname)) add('img · версия ресурса');
+            if(!transferSize && !encodedBodySize) add('img · размер скрыт');
+        }
         if(!transferSize) add(encodedBodySize?'HTTP · локально/0 Б':'HTTP · размер неизвестен');
         if(/\/(?:[0-7]+\/){5}[^/?]+(?:\?|$)/.test(entry.name)) {
             add('Файлы игры · HTTP');
@@ -57,8 +67,9 @@ export function createProfiler(version) {
     function report() {
         for(const flush of observers) flush();
         const end=now();
-        const lines=['PixelPast Developer '+version+' | профиль 1',
+        const lines=['PixelPast Developer '+version+' | Performance | профиль 2',
             'Кэш '+cache+' | map.bin ×'+maps+' | Resource Timing '+Number(resources)+' | Long Tasks '+Number(tasks),
+            'IDB за сеанс · ключей '+keys+' | макс. ключей в транзакции '+largest,
             'Группа | кол-во | сумма мс | макс мс | КиБ | конец мс'];
         const format=n=>Number(n.toFixed(1));
         for(const scope of [session,battle]) {
@@ -66,8 +77,11 @@ export function createProfiler(version) {
             const get=k=>scope.rows.get(k)?.n||0;
             const hits=get('IDB · попадание');
             const total=hits+get('IDB · промах');
+            const local=hits+get('RAM · попадание');
+            const demand=total+get('RAM · попадание');
+            const ratio=(n,d)=>d?n+'/'+d+' ('+(100*n/d).toFixed(1)+'%)':'нет чтений';
             lines.push('',(scope===session?'С открытия':'С последнего запроса map.bin')+
-                ' '+format(end-scope.start)+' мс | IDB '+(total?hits+'/'+total+' ('+Math.round(hits*100/total)+'%)':'нет чтений'));
+                ' '+format(end-scope.start)+' мс | RAM + IDB '+ratio(local,demand)+' | IDB '+ratio(hits,total));
             for(const [name,r] of [...scope.rows].sort(([a],[b])=>a.localeCompare(b)))
                 lines.push([name,r.n,format(r.sum),format(r.max),format(r.bytes/1024),format(r.end)].join(' | '));
         }
@@ -75,6 +89,7 @@ export function createProfiler(version) {
         return lines.join('\n');
     }
     return {record,timed,bypass,report,
+        batch:n=>{keys+=n;largest=Math.max(largest,n)},
         configure:enabled=>{cache=enabled?'вкл':'выкл'},
         map:()=>{maps++;battle={start:now(),rows:new Map()}}
     };
