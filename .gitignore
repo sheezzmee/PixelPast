@@ -133,3 +133,5 @@ package-lock.json
 server.bat
 /extension/
 /PixelPast-*.zip
+
+/dist/

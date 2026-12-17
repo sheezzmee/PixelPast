@@ -1,0 +1,61 @@
+name: PixelPast
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node tools/build.mjs
+      - run: node tests/test.mjs
+      - run: node tests/regression.mjs
+      - run: node tests/browser-test.mjs
+      - run: node tools/build.mjs --dev
+      - run: node tests/browser-test.mjs
+        env:
+          PIXELPAST_DEV: '1'
+      - name: Package verified extension
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and package version differ' }
+          tar.exe -a -cf "PixelPast-$version.zip" -C dist/2.4.0 .
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          tar.exe -a -cf "PixelPast-$version-Developer.zip" -C dist/developer .
+          if ($LASTEXITCODE) { throw 'Developer packaging failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixelPast
+          path: PixelPast-*.zip
+          if-no-files-found: error
+
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PixelPast
+      - name: Prepare draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "PixelPast ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md PixelPast-*.zip

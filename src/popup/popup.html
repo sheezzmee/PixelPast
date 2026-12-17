@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>PixelPast</title>
+<style>
+*{box-sizing:border-box}body{margin:0;width:344px;color:#eff4ed;background:#14222a;font:13px/1.35 system-ui}
+header,footer{padding:14px 16px;background:#1d3039}header,summary,label,.line{display:flex;align-items:center;justify-content:space-between}
+strong{font-size:20px;letter-spacing:-.6px}small,output{color:#b4d994}main{padding:8px 16px}
+.line,summary{min-height:36px;border-bottom:1px solid #30424a}summary{cursor:pointer;justify-content:flex-start;gap:8px;font-weight:600}
+summary:before{content:'›';font-size:18px;color:#b4d994}details[open] summary:before{transform:rotate(90deg)}
+summary input{margin-left:auto}input,label,button{cursor:pointer}input{accent-color:#b4d994}
+input[role=switch]{appearance:none;width:32px;height:18px;border-radius:20px;background:#526773}
+input[role=switch]:before{content:'';display:block;width:12px;height:12px;margin:3px;border-radius:50%;background:white}
+input[role=switch]:checked{background:#649637}input[role=switch]:checked:before{transform:translateX(14px)}
+section{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:8px 0}
+section label,button{padding:5px 8px;background:#263a44;border-radius:5px}label:has(:disabled){opacity:.5}
+button{color:#e6f5dd;border:1px solid #496069;width:100%;margin:10px 0 4px}button:hover{background:#385449}
+output{display:block;min-height:18px}
+</style>
+<header><strong>PixelPast</strong><small id="version"></small></header>
+<main id="options"></main>
+<footer><output aria-live="polite">После изменений перезагрузите игру.</output></footer>
+<script src="popup.js" type="module"></script></html>
