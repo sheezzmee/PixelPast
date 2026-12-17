@@ -4,6 +4,7 @@ const types=['roads','structures','plants','ground'];
 const settings=await chrome.storage.local.get(null);
 for(const type of types) el(type).checked=settings[type]!==false;
 el('skip').value=(settings.skip||[]).join(' ');
+el('mode').value=settings.performanceMode||'auto';
 el('season').value=settings.season||'auto';
 el('release').textContent=settings.available?'Доступна '+settings.available:'';
 function display({map,errors=0,unknown=0,ktx=0}={}) {
@@ -20,6 +21,6 @@ form.onsubmit=async e=>{
         return;
     }
     const values=Object.fromEntries(types.map(type=>[type,el(type).checked]));
-    await chrome.storage.local.set({...values,skip,season:el('season').value});
+    await chrome.storage.local.set({...values,skip,performanceMode:el('mode').value,season:el('season').value});
     form.querySelector('output').textContent='Сохранено. Перезагрузите игру.';
 };

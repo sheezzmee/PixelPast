@@ -8,7 +8,7 @@ import {planAtlas} from '../src/maps/atlas.js';
 import {atlasKey} from '../src/maps/cache.js';
 
 const rules=manifest(),materials=manifest.materials();
-const dir='dist/2.5.0/';
+const dir='dist/2.6.0/';
 const read=path=>Uint8Array.from(fs.readFileSync(dir+decodeURIComponent(path))).buffer;
 const profiles=[];
 for(const type of ['hulls','turrets']) for(const [name,entry] of Object.entries(manifest.catalog[type])) {
@@ -81,11 +81,11 @@ let alarm,badge,tag;
 const noop={addListener(){}};
 vm.runInNewContext(fs.readFileSync(dir+'update.js','utf8'),{
     AbortSignal,fetch:async()=>Response.json({tag_name:tag}),
-    chrome:{runtime:{getManifest:()=>({version:'2.5.0'}),onInstalled:noop,onStartup:noop},
+    chrome:{runtime:{getManifest:()=>({version:'2.6.0'}),onInstalled:noop,onStartup:noop},
         storage:{local:{set(){}}},alarms:{onAlarm:{addListener:fn=>alarm=fn}},
         action:{setBadgeText:({text})=>badge=text,setTitle(){}}}
 });
-for(const version of ['v2.10.0','v2.5.0','v2.3.8','v3.0.0-beta']) {
+for(const version of ['v2.10.0','v2.6.0','v2.3.8','v3.0.0-beta']) {
     tag=version;
     await alarm({name:'release'});
     assert.equal(badge,tag==='v2.10.0'?'NEW':'');
@@ -118,12 +118,19 @@ ram.clear();
 assert.equal(ram.size,0);
 console.log('RAM eviction and clear passed');
 
-import {warmAssets,assetFetch} from '../src/core/asset-cache.js';
+import {warmAssets,assetFetch,policyFor,configureCache} from '../src/core/asset-cache.js';
+assert.equal(policyFor('auto',4).level,'eco');
+assert.equal(policyFor('auto',8).level,'max');
+assert.equal(policyFor('auto',undefined).level,'balanced');
+assert.equal(policyFor('balanced',8).ram,128*1024**2);
 const warmKey=assetKey(cdn+'warm.bin');
+const mapKey26=assetKey(cdn+'map.bin'),linked26=assetKey(cdn+'linked.bin');
 const operations=[];
 const fakeStore={get(key) {
     operations.push(key);
     const req={result:key==='frequent'?[[warmKey,10],[assetKey(cdn+'missing.bin'),2]]:
+        key==='maps26'?[[mapKey26,[linked26]]]:
+        key==='fast:'+linked26?{size:3,bytes:new TextEncoder().encode('map').buffer,headers:[]}:
         key===warmKey?{size:4,blob:new Blob(['warm']),headers:[]}:undefined};
     queueMicrotask(()=>req.onsuccess());
     return req;
@@ -136,9 +143,21 @@ globalThis.indexedDB={open(){
 const idle=[];
 await warmAssets(fn=>idle.push(fn));
 while(idle.length) await idle.shift()();
-assert.equal(operations.length,3);
+assert.equal(operations.length,6);
 const local=assetFetch(()=>assert.fail('Warmup must not download'),cdn,new Set());
 assert.equal(await (await local(cdn+'warm.bin')).text(),'warm');
-assert.equal(operations.length,3);
+assert.equal(operations.length,6);
+configureCache('balanced',8,fn=>idle.push(fn));
+const revisit=assetFetch(async input=>{
+    assert.equal(input,cdn+'map.bin');
+    return new Response('map',{headers:{'cache-control':'no-store'}});
+},cdn,new Set());
+await revisit(cdn+'map.bin');
+while(idle.length) await idle.shift()();
+assert.ok(operations.includes('fast:'+linked26));
+const before=operations.length;
+assert.equal(await (await revisit(cdn+'linked.bin')).text(),'map');
+assert.equal(operations.length,before);
+console.log('Map-specific idle loading and reuse passed');
 delete globalThis.indexedDB;
 console.log('Idle prefetch and RAM reuse passed');

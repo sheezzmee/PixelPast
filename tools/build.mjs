@@ -10,7 +10,7 @@ import {validateResource} from '../src/core/images.js';
 const rules = manifest();
 const materials = manifest.materials();
 const dev=process.argv.includes('--dev');
-const out=dev?'dist/developer-2.5.0/':'dist/2.5.0/';
+const out=dev?'dist/developer-2.6.0/':'dist/2.6.0/';
 const unique=new Map();
 for(const entry of Object.values(materials.images)) {
     const digest=createHash('sha256').update(fs.readFileSync(decodeURIComponent(entry.path))).digest('hex');
@@ -115,7 +115,7 @@ const config = {
     icons:{512:'icon.png'}, action:{default_popup:'popup.html',default_icon:'icon.png'}, permissions:['storage','alarms'],
     background:{service_worker:'update.js'},options_page:'options.html',
     host_permissions:['https://api.github.com/*'],
-    manifest_version:3, name:dev?'PixelPast Performance Developer':'PixelPast Performance', version:JSON.parse(fs.readFileSync('package.json')).version,
+    manifest_version:3, name:dev?'PixelPast Performance+ Developer':'PixelPast Performance+', version:JSON.parse(fs.readFileSync('package.json')).version,
     description:'Классические текстуры для Танков Онлайн',
     content_scripts:['MAIN','ISOLATED'].map(world=>({
         matches, world, all_frames:true, run_at:'document_start',

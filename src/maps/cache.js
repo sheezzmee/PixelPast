@@ -1,3 +1,4 @@
+import {recentAtlas,keepAtlas} from '../core/asset-cache.js';
 // This store belongs to the game origin. Only derived atlas images are stored.
 const limit = 256 * 1024 * 1024;
 let connection;
@@ -30,6 +31,9 @@ export async function atlasKey(identity,targets) {
 }
 
 export async function cachedAtlas(key,width,height) {
+    const hit=recentAtlas(key);
+    if(hit) return hit;
+    const start=generation;
     if(!globalThis.indexedDB) return;
     const db=await database();
     return new Promise((resolve,reject)=>{
@@ -41,15 +45,19 @@ export async function cachedAtlas(key,width,height) {
                 if(!(entry?.blob instanceof Blob) || entry.blob.type!=='image/png' ||
                     entry.blob.size!==entry.size) return resolve(null);
                 const header=new DataView(await entry.blob.slice(0,24).arrayBuffer());
-                resolve(header.getUint32(0)===0x89504e47 && header.getUint32(16)===width &&
-                    header.getUint32(20)===height ? entry.blob : null);
+                if(header.getUint32(0)!==0x89504e47 || header.getUint32(16)!==width ||
+                    header.getUint32(20)!==height) return resolve(null);
+                resolve(entry.blob);
+                const bytes=await entry.blob.arrayBuffer();
+                if(start===generation) keepAtlas(key,new Blob([bytes],{type:'image/png'}));
             } catch {resolve(null)}
         };
     });
 }
 
 export async function saveAtlas(key,blob,start=generation) {
-    if (!key || !blob.size || blob.size>limit) return;
+    if (!key || !blob.size || blob.size>limit || start!==generation) return;
+    keepAtlas(key,blob);
     const db=await database();
     if(start!==generation) return;
     return new Promise((resolve,reject)=>{

@@ -1,4 +1,4 @@
-import {assetFetch,clearAssets,warmAssets} from './asset-cache.js';
+import {assetFetch,clearAssets,warmAssets,configureCache} from './asset-cache.js';
 import {category, seasonal} from '../maps/preferences.js';
 import {clearCache} from '../maps/cache.js';
 import Resources from './resources.js';
@@ -20,6 +20,7 @@ const root = new Promise(resolve => {
         window.removeEventListener('pixelpast:root', receive);
         clearTimeout(timer);
         for (const key of config.disabled) disabled.add(key);
+        configureCache(config.mode,navigator.deviceMemory,window.requestIdleCallback?.bind(window));
         /*DEV profiler.configure(!disabled.has("cache"));*/resolve(config.root);
     }
     const timer = setTimeout(() => resolve(null), 3000);

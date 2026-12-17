@@ -58,7 +58,7 @@ export class AssetMemory {
         this.limit=limit;
         this.clear();
     }
-    clear(){this.entries=new Map();this.size=0}
+    clear(){this.evicted=0;this.entries=new Map();this.size=0}
     get(key) {
         const item=this.entries.get(key);
         if(item) {
@@ -72,7 +72,7 @@ export class AssetMemory {
         while(this.size+item.size>this.limit || this.entries.size>=4096) {
             const oldest=this.entries.keys().next().value;
             this.size-=this.entries.get(oldest).size;
-            this.entries.delete(oldest);
+            this.entries.delete(oldest);this.evicted++;
         }
         this.entries.set(key,item);
         this.size+=item.size;
@@ -83,6 +83,7 @@ const memory=new AssetMemory(), active=new Map(), reads=new Map();
 const popular=new Map();
 let batch=[],historyTimer;
 export function clearAssets() {
+    promotions.clear();sequence++;mapHistory.clear();currentMap="";
     memory.clear();
     popular.clear();
     clearTimeout(historyTimer);
@@ -115,9 +116,14 @@ async function flushReads() {
             const store=db.transaction('files').objectStore('files');
             /*DEV profiler.record("IDB · транзакции");profiler.batch(group.length);*/
             for(const {key,resolve,reject} of group) {
-                const req=store.get(key);
-                req.onerror=()=>reject(req.error);
-                req.onsuccess=()=>resolve(req.result);
+                const fast=store.get('fast:'+key);
+                fast.onerror=()=>reject(fast.error);
+                fast.onsuccess=()=>{
+                    if(valid(fast.result)) return resolve(fast.result);
+                    const req=store.get(key);
+                    req.onerror=()=>reject(req.error);
+                    req.onsuccess=()=>resolve(req.result);
+                };
             }
         }
     } catch (error) {for(const item of queue) item.reject(error)}
@@ -125,9 +131,107 @@ async function flushReads() {
 
 // The usage store already exists in 2.4.1. Only remember versioned public
 // cache keys, never new requests. A missing entry cannot trigger a download.
+const MiB=1024**2;
+export function policyFor(mode,device) {
+    const level=['eco','balanced','max'].includes(mode)?mode:
+        device<=4?'eco':device>=8?'max':'balanced';
+    const [ram,warm,keys,batch]={
+        eco:[64,16,256,8],balanced:[128,32,512,16],max:[256,64,1024,32]
+    }[level];
+    return {level,ram:ram*MiB,warm:warm*MiB,keys,batch};
+}
+
+let policy=policyFor('balanced'),idleCallback;
+let currentMap='',until=0,mapHistory=new Map(),sequence=0;
+export function configureCache(mode,device,idle) {
+    policy=policyFor(mode,device);
+    memory.limit=policy.ram;
+    idleCallback=idle;
+    /*DEV profiler.memory(()=>({mode:policy.level,size:memory.size,limit:memory.limit,evicted:memory.evicted,count:memory.entries.size}));*/
+}
+
+export function recentAtlas(key) {
+    const entry=memory.get('atlas:'+key);
+    if(entry) {
+        /*DEV profiler.record("Атлас · RAM",0,entry.size);*/
+        return entry.blob;
+    }
+}
+export function keepAtlas(key,blob) {
+    memory.put('atlas:'+key,{blob,size:blob.size});
+}
+
+function selectMap(key) {
+    currentMap=key;
+    until=performance.now()+12000;
+    sequence++;
+    const entries=mapHistory.get(key)||new Map();
+    mapHistory.delete(key);
+    mapHistory.set(key,entries);
+    if(mapHistory.size>8) mapHistory.delete(mapHistory.keys().next().value);
+    if(entries.size && idleCallback) scheduleWarm([...entries.keys()],idleCallback,key);
+}
+
+function valid(item) {
+    return item && (item.bytes instanceof ArrayBuffer ? item.bytes.byteLength===item.size :
+        item.blob instanceof Blob && item.blob.size===item.size) &&
+        item.size>0 && item.size<=maxFile && Array.isArray(item.headers);
+}
+
+// Keep original Blob records readable by 2.5.0. Fast copies participate in
+// the same 1 GiB eviction budget and are cleared with the originals.
+const small=64*1024;
+const promotions=new Map();
+let scheduled=false;
+function promote(key,item,bytes,start) {
+    if(item.bytes || bytes.byteLength>small || !idleCallback || start!==epoch ||
+        promotions.size>=256) return;
+    promotions.set('fast:'+key,{bytes,headers:item.headers,size:item.size,time:Date.now()});
+    if(!scheduled) {
+        scheduled=true;
+        idleCallback(flushPromotions);
+    }
+}
+
+async function flushPromotions() {
+    const start=epoch;
+    try {
+        const db=await openAssets();
+        if(start!==epoch || !promotions.size) return;
+        const tx=db.transaction(['files','usage'],'readwrite');
+        const files=tx.objectStore('files'), usage=tx.objectStore('usage');
+        const pending=[];
+        for(const [key,item] of promotions) {
+            promotions.delete(key);
+            pending.push({key,item,check:files.getKey(key)});
+            if(pending.length>=32) break;
+        }
+        const count=usage.get('bytes');
+        count.onsuccess=()=>{
+            let total=count.result||0;
+            for(const {key,item,check} of pending) {
+                if(check.result!==undefined || total+item.size>capacity) continue;
+                files.put(item,key);
+                total+=item.size;
+            }
+            usage.put(total,'bytes');
+        };
+        await new Promise(resolve=>{tx.oncomplete=tx.onabort=resolve});
+    } catch {promotions.clear()}
+    scheduled=promotions.size>0;
+    if(scheduled) idleCallback(flushPromotions);
+}
+async function readBody(item) {
+    return item.bytes??item.blob.arrayBuffer();
+}
 function noteUse(key) {
     if(!key.endsWith('\n*/*')) return;
-    if(popular.size>=2048 && !popular.has(key)) return;
+    if(key.endsWith('/map.bin\n*/*')) selectMap(key);
+    if(currentMap && performance.now()<until) {
+        const links=mapHistory.get(currentMap);
+        if(links && links.size<1024) links.set(key,true);
+    }
+    if(popular.size>=4096 && !popular.has(key)) return;
     popular.set(key,(popular.get(key)||0)+1);
     const start=epoch;
     historyTimer??=setTimeout(async()=>{
@@ -135,49 +239,68 @@ function noteUse(key) {
         try {
             const db=await openAssets();
             if(start!==epoch) return;
-            const hot=[...popular].sort((a,b)=>b[1]-a[1]).slice(0,128);
-            db.transaction('usage','readwrite').objectStore('usage').put(hot,'frequent');
+            const hot=[...popular].sort((a,b)=>b[1]-a[1]).slice(0,1024);
+            const store=db.transaction('usage','readwrite').objectStore('usage');
+            store.put(hot,'frequent');
+            store.put([...mapHistory].map(([key,links])=>[key,[...links.keys()]]),'maps26');
         } catch {}
     },3000);
 }
 
-function valid(item) {
-    return item?.blob instanceof Blob && item.size===item.blob.size &&
-        item.size>0 && item.size<=maxFile && Array.isArray(item.headers);
+function safeKey(key) {
+    try {return typeof key==='string' && key.length<=512 && assetKey(key.split('\n')[0])===key}
+    catch {return false}
 }
 
 export async function warmAssets(idle) {
     const start=epoch;
     const db=await openAssets();
-    const history=await new Promise((resolve,reject)=>{
-        const req=db.transaction('usage').objectStore('usage').get('frequent');
+    const store=db.transaction('usage').objectStore('usage');
+    const [history,maps]=await Promise.all(['frequent','maps26'].map(key=>new Promise((resolve,reject)=>{
+        const req=store.get(key);
         req.onsuccess=()=>resolve(req.result);
         req.onerror=()=>reject(req.error);
-    });
-    if(!Array.isArray(history) || start!==epoch) return;
+    })));
+    if(start!==epoch) return;
+    if(Array.isArray(maps)) for(const [key,links] of maps.slice(-8)) {
+        if(!safeKey(key) || !Array.isArray(links)) continue;
+        const list=mapHistory.get(key)||new Map();
+        for(const resource of links.slice(0,1024)) {
+            if(list.size<1024 && safeKey(resource)) list.set(resource,true);
+        }
+        mapHistory.set(key,list);
+    }
     const keys=[];
-    for(const [key,count] of history.slice(0,128)) {
-        if(typeof key!=='string' || !Number.isFinite(count) || count<=0 ||
-            assetKey(key.split('\n')[0])!==key) continue;
+    if(Array.isArray(history)) for(const [key,count] of history.slice(0,1024)) {
+        if(!safeKey(key) || !Number.isFinite(count) || count<=0) continue;
         popular.set(key,(popular.get(key)||0)+Math.floor(Math.min(100,count)/2));
         keys.push(key);
     }
-    let remaining=16*1024**2;
+    if(currentMap) scheduleWarm([...mapHistory.get(currentMap).keys()],idle,currentMap);
+    else scheduleWarm(keys,idle,'');
+}
+
+function scheduleWarm(list,idle,map) {
+    const start=epoch,token=sequence;
+    const keys=list.slice(0,policy.keys);
+    let remaining=policy.warm;
     async function step() {
-        if(start!==epoch || !remaining) return;
-        const next=keys.splice(0,8).filter(key=>!memory.entries.has(key) && !active.has(key));
+        if(start!==epoch || token!==sequence || !remaining) return;
+        const next=keys.splice(0,policy.batch).filter(key=>!memory.entries.has(key) && !active.has(key));
         await Promise.allSettled(next.map(async key=>{
             const item=await lookupAsset(key);
-            if(!valid(item) || item.size>remaining || item.size>1024**2 || start!==epoch) return;
+            if(!valid(item) || item.size>remaining || item.size>MiB || start!==epoch || token!==sequence) return;
             remaining-=item.size;
-            const bytes=await item.blob.arrayBuffer();
-            if(start!==epoch || memory.entries.has(key)) return;
-            memory.put(key,{bytes,size:item.size,headers:item.headers,warm:true});
-            /*DEV profiler.record("Фон · подготовлено",0,item.size);*/
+            const bytes=await readBody(item);
+            promote(key,item,bytes,start);
+            if(start!==epoch || token!==sequence || memory.entries.has(key) || active.has(key)) return;
+            if(memory.size+item.size>memory.limit) return;
+            memory.put(key,{bytes,size:item.size,headers:item.headers,warm:true,map});
+            /*DEV profiler.record(map?"Карта · подготовлено":"Фон · подготовлено",0,item.size);*/
         }));
-        if(keys.length && start===epoch) idle(step);
+        if(keys.length && start===epoch && token===sequence) idle(step);
     }
-    idle(step);
+    if(keys.length) idle(step);
 }
 
 export function assetKey(input,init,base) {
@@ -245,11 +368,12 @@ async function retrieve(key,network,signal,start) {
         if(start===epoch && valid(item)) {
             /*DEV const bodyStart=performance.now();*/
             // Materialize the disk-backed Blob only once for this group of callers.
-            const bytes=await waitFor(item.blob.arrayBuffer(),signal);
+            const bytes=await waitFor(readBody(item),signal);
+            promote(key,item,bytes,start);
             const ready={bytes,size:item.size,headers:item.headers};
             const response=localResponse(ready,key);
             if(start===epoch) memory.put(key,ready);
-            /*DEV profiler.timed("IDB · попадание",began,item.size);profiler.timed("IDB · из них чтение тела",bodyStart,item.size);*/
+            /*DEV profiler.timed("IDB · попадание",began,item.size);profiler.timed(item.bytes?"IDB · ArrayBuffer":"IDB · Blob",began,item.size);profiler.timed("IDB · из них чтение тела",bodyStart,item.size);*/
             return {response,ready};
         }
     } catch {/*DEV profiler.record("IDB · ошибка чтения");*/signal?.throwIfAborted()}
@@ -277,7 +401,7 @@ export function assetFetch(native,base,settings) {
         noteUse(key);
         const hit=memory.get(key);
         if(hit) {
-            /*DEV profiler.record("RAM · попадание",0,hit.size);if(hit.warm) profiler.record("Фон · использовано",0,hit.size);*/
+            /*DEV profiler.record("RAM · попадание",0,hit.size);if(hit.warm) profiler.record(hit.map?"Карта · использовано":"Фон · использовано",0,hit.size);*/
             hit.warm=false;
             return localResponse(hit,key);
         }

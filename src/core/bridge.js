@@ -25,7 +25,7 @@
             if(chrome.runtime.id) chrome.storage.local.set({stats}).catch(()=>{});
         },1000);
     });
-    const detail=JSON.stringify({root:chrome.runtime.getURL('/'),disabled});
+    const detail=JSON.stringify({root:chrome.runtime.getURL('/'),disabled,mode:settings.performanceMode});
     const announce=()=>window.dispatchEvent(new CustomEvent('pixelpast:root',{detail}));
     window.addEventListener('pixelpast:ready',announce,{once:true});
     announce();

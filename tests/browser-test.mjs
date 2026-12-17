@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const temp = fs.mkdtempSync(path.join(os.tmpdir(),'pixelpast-'));
 const ext = path.join(temp,'extension');
 const dev=process.env.PIXELPAST_DEV==='1';
-fs.cpSync(dev?'dist/developer-2.5.0':'dist/2.5.0',ext,{recursive:true});
+fs.cpSync(dev?'dist/developer-2.6.0':'dist/2.6.0',ext,{recursive:true});
 // Route the cache through the loopback fixture in the temporary copy only.
 const bundle=ext+'/main.js';
 fs.writeFileSync(bundle,fs.readFileSync(bundle,'utf8').replace('.test(url.origin) ||','.test(url.origin) && url.hostname!=="127.0.0.1" ||'));
@@ -82,12 +82,13 @@ try {
     const seed=db.transaction('files','readwrite');
     for(let i=0;i<32;i++) {
         const key=location.origin+'/0/1/2/3/7/test'+i+'.bin'+String.fromCharCode(10)+'*/*';
-        seed.objectStore('files').put({blob:new Blob(['ok']),size:2,time:Date.now(),headers:[]},key);
+        if(i===0) seed.objectStore('files').put({bytes:new TextEncoder().encode('ok').buffer,size:2,time:Date.now(),headers:[]},'fast:'+key);
+        else seed.objectStore('files').put({blob:new Blob(['ok']),size:2,time:Date.now(),headers:[]},key);
     }
     await new Promise((resolve,reject)=>{seed.oncomplete=resolve;seed.onabort=reject});
     db.close();
     const files=await Promise.all(Array.from({length:32},(_,i)=>fetch('/0/1/2/3/7/test'+i+'.bin').then(r=>r.text())));
-    if(files.some(value=>value!=='ok')) throw Error('Batched IDB read');
+    if(files.some(value=>value!=='ok')) throw Error('Batched IDB read '+JSON.stringify(files));
     const next=document.createElement('iframe');
     next.src='/second';
     const reopened=new Promise(resolve=>{
@@ -131,7 +132,7 @@ try {
         Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{report=text}}});
         copy.click();
         await Promise.resolve();
-        for(const label of ['макс. ключей в транзакции 32','RAM · попадание','Запросы · объединено','IDB · попадание','IDB · промах','Обход · Range','Атлас · кэш','Атлас · worker','Модель · чтение','С последнего запроса map.bin'])
+        for(const label of ['профиль 3','вытеснено','Атлас · RAM','IDB · ArrayBuffer','IDB · Blob','макс. ключей в транзакции 32','RAM · попадание','Запросы · объединено','IDB · попадание','IDB · промах','Обход · Range','Атлас · кэш','Атлас · worker','Модель · чтение','С последнего запроса map.bin'])
             if(!report.includes(label)) throw Error('Missing '+label+' '+report);
         if(report.includes('127.0.0.1') || report.includes('sound.ogg') || report.includes('http:')) throw Error('URL in report');
         navigator.clipboard.writeText=async()=>{throw Error('Denied')};
@@ -139,20 +140,25 @@ try {
         await Promise.resolve();
         if(panel.querySelector('textarea').hidden) throw Error('Manual copy');
     }
+    const bench=${process.env.PIXELPAST_BENCH==='1'}?JSON.stringify(await (await import('/storage-bench.js')).storageBench()):'';
     const ok=pixel(10)!=='255,0,255,255' && pixel(25)==='255,0,255,255';
-    document.body.textContent=[ok?'PASSED':'FAILED',pixel(10),pixel(25)].join(' ');
+    document.body.textContent=[ok?'PASSED':'FAILED',pixel(10),pixel(25),bench].join(' ');
 } catch(error) { document.body.textContent=String(error); }
 await fetch("/done",{method:"POST",body:document.body.textContent});</script>`;
 let downloads=0;
 let hold,atlasRequests=0,result='';
 const server=http.createServer((req,res)=>{
-    if(req.url==='/hold') { hold=res; setTimeout(()=>res.end(),20000).unref(); return; }
+    if(req.url==='/storage-bench.js') {
+        res.setHeader('content-type','text/javascript');
+        return res.end(fs.readFileSync('tests/storage-bench.js'));
+    }
+    if(req.url==='/hold') { hold=res; setTimeout(()=>res.end(),60000).unref(); return; }
     if(req.url==='/done') {req.on('data',b=>result+=b);req.on('end',()=>{hold?.end();res.end()});return;}
     if(req.url==='/') return res.end(page);
     if(req.url==='/popup.html') {
         res.setHeader('Content-Type','text/html; charset=utf-8');
         return res.end(fs.readFileSync(ext+'/popup.html','utf8').replace('<script src=',
-            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.5.0"})}</script><script src='));
+            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.6.0"})}</script><script src='));
     }
     if(['/popup.js','/labels.js'].includes(req.url)) {
         res.setHeader('Content-Type','text/javascript');
@@ -192,7 +198,7 @@ server.listen(0,'127.0.0.1',()=>{
     const browser=spawn(process.argv[2]||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
         ['--headless=new','--no-first-run','--disable-gpu','--disable-background-networking','--disable-sync','--user-data-dir='+temp+'/profile',
         '--load-extension='+ext,'--dump-dom',
-        'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,timeout:30000});
+        'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,timeout:75000});
     let output='';
     browser.stdout.on('data',data=>output+=data);
     browser.stderr.on('data',data=>{console.error(String(data).slice(0,300))});

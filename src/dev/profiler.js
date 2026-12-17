@@ -2,7 +2,7 @@
 export function createProfiler(version) {
     const now=()=>performance.now();
     const session={start:0,rows:new Map()};
-    let keys=0,largest=0,battle,cache='?',maps=0;
+    let memoryInfo,keys=0,largest=0,battle,cache='?',maps=0;
     const observers=[];
     function record(label,ms=0,bytes=0,start=now()) {
         for(const scope of [session,battle]) {
@@ -67,11 +67,15 @@ export function createProfiler(version) {
     function report() {
         for(const flush of observers) flush();
         const end=now();
-        const lines=['PixelPast Developer '+version+' | Performance | профиль 2',
+        const lines=['PixelPast Developer '+version+' | Performance+ | профиль 3',
             'Кэш '+cache+' | map.bin ×'+maps+' | Resource Timing '+Number(resources)+' | Long Tasks '+Number(tasks),
             'IDB за сеанс · ключей '+keys+' | макс. ключей в транзакции '+largest,
             'Группа | кол-во | сумма мс | макс мс | КиБ | конец мс'];
         const format=n=>Number(n.toFixed(1));
+        if(memoryInfo) {
+            const m=memoryInfo();
+            lines.splice(2,0,'RAM '+m.mode+' · '+format(m.size/1048576)+' / '+m.limit/1048576+' МиБ | записей '+m.count+' | вытеснено '+m.evicted);
+        }
         for(const scope of [session,battle]) {
             if(!scope) continue;
             const get=k=>scope.rows.get(k)?.n||0;
@@ -89,6 +93,7 @@ export function createProfiler(version) {
         return lines.join('\n');
     }
     return {record,timed,bypass,report,
+        memory:fn=>{memoryInfo=fn},
         batch:n=>{keys+=n;largest=Math.max(largest,n)},
         configure:enabled=>{cache=enabled?'вкл':'выкл'},
         map:()=>{maps++;battle={start:now(),rows:new Map()}}
