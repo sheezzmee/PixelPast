@@ -185,25 +185,25 @@ export async function overlay(page,getOriginal,layout,images,registry,pairs,sign
         const plan=targets.map(({rect,entry,paired,margin})=>[rect,entry,paired,margin,lookup(meshes,rect.key)]);
         key=await atlasKey([identity,width,height],plan);
         if(key) {
-            const hit=await Promise.race([cachedAtlas(key,width,height),new Promise(resolve=>setTimeout(resolve,300))]);
+            /*DEV const lookupStart=performance.now();*/const hit=await Promise.race([cachedAtlas(key,width,height),new Promise(resolve=>setTimeout(resolve,300))]);
             signal?.throwIfAborted();
-            if(hit && start===cacheGeneration()) return wrap(hit);
+            /*DEV profiler.timed(hit?"Атлас · кэш":"Атлас · промах",lookupStart,hit?.size);*/if(hit && start===cacheGeneration()) return wrap(hit);
         }
     } catch {signal?.throwIfAborted()}
     const response=await getOriginal();
     if(!response.ok || response.status===206) return response;
     const payload={ktx:/\.ktx$/i.test(identity?.[2]),width,height,targets,meshes,bytes:await response.clone().arrayBuffer()};
     signal?.throwIfAborted();
-    let result;
+    /*DEV const paintStart=performance.now();let fallback=false;*/let result;
     if(worker) try {
         result=await worker(payload,load,signal);
     } catch {signal?.throwIfAborted()}
-    if(result===undefined) {
+    if(result===undefined) {/*DEV fallback=true;*/
         if(!payload.bytes.byteLength) payload.bytes=await response.clone().arrayBuffer();
         result=await paintAtlas(payload,load,signal);
     }
     signal?.throwIfAborted();
-    if(!result) return response;
+    /*DEV profiler.timed(!result?"Атлас · без замены":fallback?"Атлас · основной поток":"Атлас · worker",paintStart,result?.blob.size);*/if(!result) return response;
     if(key && result.complete) saveAtlas(key,result.blob,start).catch(()=>{});
     return wrap(result.blob);
 }

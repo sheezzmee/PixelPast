@@ -80,20 +80,23 @@ function modules(names) {
     }).join('');
 }
 const renderer=modules(['maps/preferences','core/images','maps/uv','maps/cliffs','maps/house','maps/materials','maps/atlas']);
-const worker=renderer+fs.readFileSync('src/maps/worker-entry.js','utf8');
+const worker=renderer.replace(/\/\*DEV .*?\*\//g,'')+fs.readFileSync('src/maps/worker-entry.js','utf8');
 new vm.Script(worker);
 const pairCode=modules(['maps/pairs']);
 const inspector=dev?
     'const labels='+JSON.stringify(labels)+';'+modules(['dev/preview','dev/inspector'])+
     'installInspector(window,PIXELPAST_FILES,original);'+
     "window.addEventListener('keydown',e=>{if(e.altKey && e.code==='KeyI' && !e.repeat) window.dispatchEvent(new CustomEvent('pixelpast:inspect',{detail:!document.getElementById('pixelpast-inspector')}))});":'';
-const bundle="(() => { 'use strict';\n"+
+const profiling=dev?modules(['dev/profiler'])+'const profiler=createProfiler('+JSON.stringify(JSON.parse(fs.readFileSync('package.json')).version)+');':'';
+const sourceBundle="(() => { 'use strict';\n"+
     'const PIXELPAST_FILES='+JSON.stringify(rules)+';\n'+
     'const PIXELPAST_MATERIALS='+JSON.stringify(materials)+';\n'+
     'const PIXELPAST_WORKER='+JSON.stringify(worker)+';\n'+
     'const PIXELPAST_REVISION='+JSON.stringify(hash(worker+pairCode))+';\n'+
     modules(['maps/cache'])+renderer+pairCode+
-    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/asset-cache','core/index'])+inspector+'})();';
+    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/asset-cache'])+profiling+modules(['core/index'])+inspector+'})();';
+// Only the Developer page receives measurement hooks, never the atlas worker.
+const bundle=sourceBundle.replace(/\/\*DEV (.*?)\*\//g,(_,code)=>dev?code:'');
 new vm.Script(bundle);
 fs.writeFileSync(out+'main.js',bundle);
 const matches = ['https://tankionline.com/play*','https://*.tankionline.com/browser-public/*','https://*.tankionline.com/play/*'];

@@ -17,7 +17,7 @@ for (const item of [...config.content_scripts,...config.web_accessible_resources
     item.matches=['http://127.0.0.1/*'];
 fs.writeFileSync(ext+'/manifest.json',JSON.stringify(config));
 if(!dev) for (const name of ['main.js','bridge.js','popup.html','popup.js']) {
-    assert.doesNotMatch(fs.readFileSync(ext+'/'+name,'utf8'),/inspector|pixelpast:inspect|инспектор|loadVulcan|s\.eu\.tankionline/i);
+    assert.doesNotMatch(fs.readFileSync(ext+'/'+name,'utf8'),/profiler|Скопировать отчёт|inspector|pixelpast:inspect|инспектор|loadVulcan|s\.eu\.tankionline/i);
 }
 const catalog=JSON.parse(fs.readFileSync('resources/catalog.json'));
 const fixtures=['turrets','hulls'].flatMap(type=>Object.keys(catalog[type]).map(name=>type+'/'+name)).map(dir=>{
@@ -108,6 +108,22 @@ try {
     if(renders!==1 || await requests()!==3) throw Error('Fallback after clear');
     const packed=await (await fetch(url+'atlas.ktx')).arrayBuffer();
     if(packed.byteLength!==4164 || new Uint8Array(packed,68+40*33,4).join(',')==='255,0,255,255') throw Error('KTX');
+    if(${dev}) {
+        window.dispatchEvent(new KeyboardEvent('keydown',{altKey:true,code:'KeyI'}));
+        const panel=document.getElementById('pixelpast-inspector').shadowRoot;
+        const copy=[...panel.querySelectorAll('button')].find(b=>b.textContent==='Скопировать отчёт');
+        let report='';
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{report=text}}});
+        copy.click();
+        await Promise.resolve();
+        for(const label of ['IDB · попадание','IDB · промах','Обход · Range','Атлас · кэш','Атлас · worker','Модель · чтение','С последнего запроса map.bin'])
+            if(!report.includes(label)) throw Error('Missing '+label+' '+report);
+        if(report.includes('127.0.0.1') || report.includes('sound.ogg') || report.includes('http:')) throw Error('URL in report');
+        navigator.clipboard.writeText=async()=>{throw Error('Denied')};
+        copy.click();
+        await Promise.resolve();
+        if(panel.querySelector('textarea').hidden) throw Error('Manual copy');
+    }
     const ok=pixel(10)!=='255,0,255,255' && pixel(25)==='255,0,255,255';
     document.body.textContent=[ok?'PASSED':'FAILED',pixel(10),pixel(25)].join(' ');
 } catch(error) { document.body.textContent=String(error); }

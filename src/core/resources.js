@@ -73,7 +73,7 @@ export default class Resources {
                     signal?.throwIfAborted();
                     const excluded=await disabled ?? new Set();
                     signal?.throwIfAborted();
-                    const mapKey=key+'/'+version;
+                    /*DEV if(file==="map.bin") profiler.map();*/const mapKey=key+'/'+version;
                     const mapFile=file==='library.json'||file==='map.bin'||/^atlas\d*\./i.test(file)||
                         (/\.3ds$/i.test(file)&&file!=='object.3ds');
                     if(mapFile && excluded.has('maps') && excluded.has('buildings')) return originalFetch(input,init);
@@ -185,8 +185,8 @@ export default class Resources {
                     if (!groups.has(batch)) {
                         if (groups.size >= 32) groups.delete(groups.keys().next().value);
                         const pending = Object.entries(linked ? group : {[file]: group[file]}).map(async ([name,path])=>{
-                            const bytes=await load(path);
-                            return [name,{bytes,type:await validateResource(name,bytes)}];
+                            /*DEV const modelStart=performance.now();*/const bytes=await load(path);
+                            const type=await validateResource(name,bytes);/*DEV if(linked) profiler.timed("Модель · чтение и проверка частей",modelStart,bytes.byteLength);*/return [name,{bytes,type}];
                         });
                         groups.set(batch, Promise.all(pending).then(entries => ({data: Object.fromEntries(entries), served: new Set()})).catch(error => {
                             report('errors'); console.warn('[PixelPast]', key, error);
@@ -201,7 +201,7 @@ export default class Resources {
                             if ((parts.failed || !linked || revision==='dev' || excluded.has('cache')) && groups.get(batch) === job) groups.delete(batch);
                         }
                         if(!parts.failed) {
-                            const {bytes,type}=parts.data[file];
+                            const {bytes,type}=parts.data[file];/*DEV if(linked) profiler.record("Модель · выдано частей",0,bytes.byteLength);*/
                             return new page.Response(bytes,{headers:{'Content-Type':type}});
                         }
                     }

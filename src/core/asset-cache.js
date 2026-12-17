@@ -95,7 +95,7 @@ async function capture(response,key,start) {
     headers.delete('content-encoding');
     headers.set('content-length',String(blob.size));
     const item={blob,headers:[...headers],size:blob.size,time:Date.now()};
-    await writeAsset(key,item,start);
+    /*DEV const writeStart=performance.now();*/await writeAsset(key,item,start);/*DEV if(start===epoch) profiler.timed("IDB · сохранение",writeStart,item.size);*/
     return item;
 }
 
@@ -106,27 +106,30 @@ export function assetFetch(native,base,settings) {
         if(!globalThis.indexedDB) return network();
         let key;
         try {key=assetKey(input,init,base)} catch {return network()}
-        if(!key || (await settings).has('cache')) return network();
+        if(!key || (await settings).has('cache')) {
+            /*DEV profiler.bypass(input,init,key);*/
+            return network();
+        }
         const signal=init?.signal===undefined?input?.signal:init.signal;
         signal?.throwIfAborted();
-        const start=epoch;
+        const start=epoch;/*DEV const began=performance.now();*/
         let timer;
         try {
             const item=await Promise.race([
                 saving.get(key)?.job || lookupAsset(key),
-                new Promise(resolve=>{timer=setTimeout(resolve,150)})
+                new Promise(resolve=>{timer=setTimeout(()=>{/*DEV profiler.record("IDB · таймаут");*/resolve()},150)})
             ]);
             signal?.throwIfAborted();
             if(start===epoch && item?.blob instanceof Blob && item.size===item.blob.size) {
                 const result=new Response(item.blob,{headers:item.headers});
                 // Model recognition resolves sibling files from response.url.
                 Object.defineProperty(result,'url',{value:key.split('\n')[0]});
-                return result;
+                /*DEV profiler.timed("IDB · попадание",began,item.size);*/return result;
             }
-        } catch {signal?.throwIfAborted()} finally {clearTimeout(timer)}
-        const response=await network();
+        } catch {/*DEV profiler.record("IDB · ошибка чтения");*/signal?.throwIfAborted()} finally {clearTimeout(timer)}
+        /*DEV profiler.timed("IDB · промах",began);const requestStart=performance.now();*/const response=await network();/*DEV profiler.timed("CDN · до заголовков",requestStart);*/
         if(start===epoch && !saving.has(key)) {
-            const job=capture(response,key,start).catch(()=>undefined);
+            const job=capture(response,key,start).catch(()=>{/*DEV profiler.record("IDB · ошибка сохранения");*/return undefined});
             saving.set(key,{job});
             job.finally(()=>saving.delete(key));
         }

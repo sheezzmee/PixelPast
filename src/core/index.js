@@ -20,7 +20,7 @@ const root = new Promise(resolve => {
         window.removeEventListener('pixelpast:root', receive);
         clearTimeout(timer);
         for (const key of config.disabled) disabled.add(key);
-        resolve(config.root);
+        /*DEV profiler.configure(!disabled.has("cache"));*/resolve(config.root);
     }
     const timer = setTimeout(() => resolve(null), 3000);
     window.addEventListener('pixelpast:root', receive);

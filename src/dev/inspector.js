@@ -54,6 +54,27 @@ function panel(clear,fetchMedia) {
     const box=el(root,'article'),header=el(box,'header'),title=el(header,'strong','PixelPast · Ресурсы');
     const reset=el(header,'button','Очистить'),fold=el(header,'button','Свернуть');
     const content=el(box,'div'),nav=el(content,'nav'),query=el(nav,'input'),filter=el(nav,'select');
+    const tools=el(content,'nav');
+    content.insertBefore(tools,nav);
+    const copyReport=el(tools,'button','Скопировать отчёт');
+    const status=el(tools,'small','Запись с открытия игры');
+    const manual=el(content,'textarea');
+    manual.hidden=true;
+    manual.style.cssText='width:94%;margin:0 3% 8px;height:120px';
+    content.insertBefore(manual,nav);
+    copyReport.onclick=async()=>{
+        const text=profiler.report();
+        manual.hidden=true;
+        try {
+            await navigator.clipboard.writeText(text);
+            status.textContent='Отчёт скопирован';
+        } catch {
+            manual.value=text;
+            manual.hidden=false;
+            manual.select();
+            status.textContent='Нажмите Ctrl+C';
+        }
+    };
     query.placeholder='Название, файл или ID';
     for(const text of ['Все','Модели','Текстуры','Звуки','Карты']) el(filter,'option',text);
     const list=el(content,'section'),details=el(content,'main');
