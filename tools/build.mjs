@@ -10,7 +10,7 @@ import {validateResource} from '../src/core/images.js';
 const rules = manifest();
 const materials = manifest.materials();
 const dev=process.argv.includes('--dev');
-const out=dev?'dist/developer/':'dist/2.4.0/';
+const out=dev?'dist/developer-2.4.1/':'dist/2.4.1/';
 const unique=new Map();
 for(const entry of Object.values(materials.images)) {
     const digest=createHash('sha256').update(fs.readFileSync(decodeURIComponent(entry.path))).digest('hex');
@@ -93,7 +93,7 @@ const bundle="(() => { 'use strict';\n"+
     'const PIXELPAST_WORKER='+JSON.stringify(worker)+';\n'+
     'const PIXELPAST_REVISION='+JSON.stringify(hash(worker+pairCode))+';\n'+
     modules(['maps/cache'])+renderer+pairCode+
-    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/index'])+inspector+'})();';
+    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/asset-cache','core/index'])+inspector+'})();';
 new vm.Script(bundle);
 fs.writeFileSync(out+'main.js',bundle);
 const matches = ['https://tankionline.com/play*','https://*.tankionline.com/browser-public/*','https://*.tankionline.com/play/*'];

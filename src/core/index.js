@@ -1,3 +1,4 @@
+import {assetFetch,clearAssets} from './asset-cache.js';
 import {category, seasonal} from '../maps/preferences.js';
 import {clearCache} from '../maps/cache.js';
 import Resources from './resources.js';
@@ -7,7 +8,7 @@ const nativeFetch = window.fetch.bind(window);
 const disabled=new Set();
 window.addEventListener('pixelpast:clear',async()=>{
     let ok=true;
-    try {await clearCache()} catch {ok=false}
+    try {await Promise.all([clearCache(),clearAssets()])} catch {ok=false}
     window.dispatchEvent(new CustomEvent('pixelpast:cleared',{detail:ok}));
 });
 const root = new Promise(resolve => {
@@ -48,6 +49,8 @@ async function load(path) {
     if (cache.size > 64) cache.delete(cache.keys().next().value);
     return result;
 }
+const settings=root.then(base=>base?disabled:new Set(['cache']));
+window.fetch=assetFetch(nativeFetch,document.baseURI,settings);
 new Resources(window, PIXELPAST_FILES, PIXELPAST_MATERIALS, load, PIXELPAST_REVISION,root.then(()=>disabled));
 
 root.then(base=>{

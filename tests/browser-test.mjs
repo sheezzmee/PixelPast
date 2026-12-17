@@ -8,7 +8,10 @@ import assert from 'node:assert/strict';
 const temp = fs.mkdtempSync(path.join(os.tmpdir(),'pixelpast-'));
 const ext = path.join(temp,'extension');
 const dev=process.env.PIXELPAST_DEV==='1';
-fs.cpSync(dev?'dist/developer':'dist/2.4.0',ext,{recursive:true});
+fs.cpSync(dev?'dist/developer-2.4.1':'dist/2.4.1',ext,{recursive:true});
+// Route the cache through the loopback fixture in the temporary copy only.
+const bundle=ext+'/main.js';
+fs.writeFileSync(bundle,fs.readFileSync(bundle,'utf8').replace('.test(url.origin) ||','.test(url.origin) && url.hostname!=="127.0.0.1" ||'));
 const config = JSON.parse(fs.readFileSync(ext+'/manifest.json'));
 for (const item of [...config.content_scripts,...config.web_accessible_resources])
     item.matches=['http://127.0.0.1/*'];
@@ -63,6 +66,27 @@ try {
     const requests=async()=>Number(await (await fetch('/count')).text());
     const encode=OffscreenCanvas.prototype.convertToBlob;
     OffscreenCanvas.prototype.convertToBlob=function(...args){renders++;return encode.apply(this,args)};
+    const asset=async (version,options)=> {
+        const path='/0/1/2/3/'+version+'/sound.ogg';
+        const response=await fetch(path,options);
+        if(response.url!==location.origin+path) throw Error('Asset URL');
+        return response.text();
+    };
+    if(await asset(4)!=='1' || await asset(4)!=='1') throw Error('Repeated download');
+    const next=document.createElement('iframe');
+    next.src='/second';
+    const reopened=new Promise(resolve=>{
+        window.addEventListener('message',function receive(event) {
+            if(event.source!==next.contentWindow) return;
+            window.removeEventListener('message',receive);
+            resolve(event.data);
+        });
+    });
+    document.body.append(next);
+    if(await reopened!=='1') throw Error('IndexedDB miss in new document');
+    next.remove();
+    if(await asset(5)!=='2' || await asset(4,{headers:{Range:'bytes=0-1'}})!=='3') throw Error('Version or Range');
+    if(await asset(4)!=='1') throw Error('Original overwritten');
     const url='/0/1/2/3/4/';
     await fetch(url+'map.bin');
     const blob=await (await fetch(url+'atlas.webp')).blob();
@@ -78,6 +102,7 @@ try {
     const cleared=new Promise(resolve=>window.addEventListener('pixelpast:cleared',e=>resolve(e.detail),{once:true}));
     window.dispatchEvent(new Event('pixelpast:clear'));
     if(!await cleared) throw Error('Clear failed');
+    if(await asset(4)!=='4') throw Error('Asset clear');
     window.Worker=undefined;
     await fetch(url+'atlas.webp');
     if(renders!==1 || await requests()!==3) throw Error('Fallback after clear');
@@ -87,6 +112,7 @@ try {
     document.body.textContent=[ok?'PASSED':'FAILED',pixel(10),pixel(25)].join(' ');
 } catch(error) { document.body.textContent=String(error); }
 await fetch("/done",{method:"POST",body:document.body.textContent});</script>`;
+let downloads=0;
 let hold,atlasRequests=0,result='';
 const server=http.createServer((req,res)=>{
     if(req.url==='/hold') { hold=res; setTimeout(()=>res.end(),20000).unref(); return; }
@@ -95,7 +121,7 @@ const server=http.createServer((req,res)=>{
     if(req.url==='/popup.html') {
         res.setHeader('Content-Type','text/html; charset=utf-8');
         return res.end(fs.readFileSync(ext+'/popup.html','utf8').replace('<script src=',
-            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.4.0"})}</script><script src='));
+            '<script>window.saved={};chrome.storage={local:{get:async()=>saved,set:async values=>Object.assign(saved,values)}};chrome.runtime={getManifest:()=>({version:"2.4.1"})}</script><script src='));
     }
     if(['/popup.js','/labels.js'].includes(req.url)) {
         res.setHeader('Content-Type','text/javascript');
@@ -111,6 +137,11 @@ const server=http.createServer((req,res)=>{
         [0x58544bab,0xbb313120,0x0a1a0a0d,0x04030201,0x1401,1,0x1908,0x8058,0x1908,32,32,0,0,1,1,0,4096]
             .forEach((value,i)=>header.writeUInt32LE(value,4*i));
         return res.end(Buffer.concat([header,Buffer.from('ff00ffff'.repeat(1024),'hex')]));
+    }
+    if(req.url.endsWith('/sound.ogg')) return res.end(String(++downloads));
+    if(req.url==='/second') {
+        res.setHeader('content-type','text/html');
+        return res.end('<script type="module">parent.postMessage(await (await fetch("/0/1/2/3/4/sound.ogg")).text(),location.origin)</script>');
     }
     if(req.url==='/count') return res.end(String(atlasRequests));
     if(req.url.endsWith('atlas.webp')) {atlasRequests++;return res.end(fs.readFileSync(temp+'/sample.png'))}

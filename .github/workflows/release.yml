@@ -32,9 +32,9 @@ jobs:
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and package version differ' }
-          tar.exe -a -cf "PixelPast-$version.zip" -C dist/2.4.0 .
+          tar.exe -a -cf "PixelPast-$version.zip" -C dist/2.4.1 .
           if ($LASTEXITCODE) { throw 'Packaging failed' }
-          tar.exe -a -cf "PixelPast-$version-Developer.zip" -C dist/developer .
+          tar.exe -a -cf "PixelPast-$version-Developer.zip" -C dist/developer-2.4.1 .
           if ($LASTEXITCODE) { throw 'Developer packaging failed' }
       - uses: actions/upload-artifact@v4
         with:

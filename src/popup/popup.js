@@ -45,7 +45,7 @@ for(const [key,title] of [['turrets','Пушки'],['hulls','Корпуса']]) 
 }
 option(main,'bonuses','Бонусы');
 option(main,'garage','Гараж');
-option(main,'cache','Кэш атласов');
+option(main,'cache','Кэш ресурсов и атласов');
 sync();
 const button=add(main,'button','Очистить кэш этой вкладки');
 button.onclick=async()=>{
@@ -54,7 +54,7 @@ button.onclick=async()=>{
         const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
         const ok=await Promise.race([chrome.tabs.sendMessage(tab.id,{type:'clearCache'}),
             new Promise(resolve=>setTimeout(()=>resolve(false),4000))]);
-        output.textContent=ok?'Кэш атласов очищен.':'Не удалось очистить кэш.';
+        output.textContent=ok?'Кэш ресурсов и атласов очищен.':'Не удалось очистить кэш.';
     } catch {output.textContent='Откройте вкладку игры и обновите её.'}
     finally {button.disabled=false}
 };

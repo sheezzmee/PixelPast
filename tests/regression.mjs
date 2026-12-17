@@ -8,7 +8,7 @@ import {planAtlas} from '../src/maps/atlas.js';
 import {atlasKey} from '../src/maps/cache.js';
 
 const rules=manifest(),materials=manifest.materials();
-const dir='dist/2.4.0/';
+const dir='dist/2.4.1/';
 const read=path=>Uint8Array.from(fs.readFileSync(dir+decodeURIComponent(path))).buffer;
 const profiles=[];
 for(const type of ['hulls','turrets']) for(const [name,entry] of Object.entries(manifest.catalog[type])) {
@@ -81,13 +81,25 @@ let alarm,badge,tag;
 const noop={addListener(){}};
 vm.runInNewContext(fs.readFileSync(dir+'update.js','utf8'),{
     AbortSignal,fetch:async()=>Response.json({tag_name:tag}),
-    chrome:{runtime:{getManifest:()=>({version:'2.4.0'}),onInstalled:noop,onStartup:noop},
+    chrome:{runtime:{getManifest:()=>({version:'2.4.1'}),onInstalled:noop,onStartup:noop},
         storage:{local:{set(){}}},alarms:{onAlarm:{addListener:fn=>alarm=fn}},
         action:{setBadgeText:({text})=>badge=text,setTitle(){}}}
 });
-for(const version of ['v2.10.0','v2.4.0','v2.3.8','v3.0.0-beta']) {
+for(const version of ['v2.10.0','v2.4.1','v2.3.8','v3.0.0-beta']) {
     tag=version;
     await alarm({name:'release'});
     assert.equal(badge,tag==='v2.10.0'?'NEW':'');
 }
 console.log('Map preferences, KTX alternatives and release checks passed');
+
+import {assetKey} from '../src/core/asset-cache.js';
+const cdn='https://s.eu.tankionline.com/622/21305/321/374/31656243507077/';
+for(const file of ['meta.info','map.bin','object.a3d','atlas.webp','atlas-etc1.ktx','sound.ogg','library.json']) {
+    assert.ok(assetKey(new Request(cdn+file)));
+}
+for(const option of [{headers:{Authorization:'test'}},{headers:{range:'bytes=0-5'}},
+    {credentials:'include'},{cache:'no-store'},{method:'POST'},{mode:'no-cors'}])
+    assert.equal(assetKey(cdn+'meta.info',option),undefined);
+for(const url of [cdn+'sound.ogg?temporary=1',cdn.replace('s.eu','other')+'meta.info','https://s.eu.tankionline.com/play/'])
+    assert.equal(assetKey(url),undefined);
+console.log('Versioned public CDN requests and cache exclusions passed');
