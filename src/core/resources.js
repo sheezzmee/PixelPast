@@ -85,7 +85,10 @@ export default class Resources {
                     const mapKey=key+'/'+version;
                     const mapFile=file==='library.json'||file==='map.bin'||/^atlas\d*\./i.test(file)||
                         (/\.3ds$/i.test(file)&&file!=='object.3ds');
-                    if(mapFile && excluded.has('maps') && excluded.has('buildings')) return originalFetch(input,init);
+                    if(mapFile && excluded.has('maps') && excluded.has('buildings')) {
+                        if(file==='map.bin') report(key);
+                        return originalFetch(input,init);
+                    }
                     if (file==='library.json') {
                         if(excluded.has('buildings')) return originalFetch(input,init);
                         const pending=originalFetch(input,init).then(async response=>{

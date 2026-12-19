@@ -1,3 +1,4 @@
+import {installFlash} from './flash.js';
 import {category, seasonal} from '../maps/preferences.js';
 import {clearCache} from '../maps/cache.js';
 import {createHotswap} from './hotswap.js';
@@ -25,6 +26,10 @@ const root = new Promise(resolve => {
     const timer = setTimeout(() => resolve(null), 3000);
     window.addEventListener('pixelpast:root', receive);
     window.dispatchEvent(new Event('pixelpast:ready'));
+});
+
+root.then(base=>{
+    if(base && !disabled.has('flashUI') && typeof document!=='undefined') installFlash();
 });
 
 // Share reads between simultaneous atlases. Bound retained compressed data.

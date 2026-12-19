@@ -55,12 +55,56 @@ try {
     for(let i=0;i<50 && !doc.querySelector('section input');i++)
         await new Promise(resolve=>setTimeout(resolve,30));
     const switches=doc.querySelectorAll('[role=switch]');
-    if(switches.length!==7 || doc.querySelectorAll('section input').length!==${fixtures.length}) throw Error('Menu');
+    if(switches.length!==8 || doc.querySelectorAll('section input').length!==${fixtures.length}) throw Error('Menu');
     switches[2].click();
     if(!doc.querySelector('section input').disabled || menu.contentWindow.saved.turrets!==false) throw Error('Turret settings');
     switches[2].click();
     if(doc.querySelector('section input').disabled) throw Error('Restore turrets');
+    switches[7].click();
+    if(menu.contentWindow.saved.flashUI!==false) throw Error('Flash settings');
     menu.remove();
+    const app=document.createElement('div');
+    app.id='app-root';
+    app.innerHTML='<div class="ProBattlesComponentStyle-mainContainer"><div></div><div><div class="ProBattlesComponentStyle-battlesContainer"><table class="ProBattlesComponentStyle-table"></table></div></div><div></div></div><div class="ChatComponentStyle-chatWindow"></div>';
+    document.body.append(app);
+    if(getComputedStyle(app.firstChild).display!=='grid' ||
+        app.lastChild.getBoundingClientRect().right>app.firstChild.getBoundingClientRect().left) throw Error('Flash lobby');
+    app.innerHTML='<div class="LobbyLoaderComponentStyle-container"></div><div class="BattleAutoPauseComponentStyle-timerContainer"></div>';
+    if(getComputedStyle(app.firstChild,'::after').animationName!=='pp-round' ||
+        getComputedStyle(app.lastChild).minWidth!=='315px') throw Error('Flash loader/pause');
+    app.remove();
+    const marker=document.createElement('script');
+    marker.type='application/json';
+    marker.src='/main.unknown.js';
+    document.head.append(marker);
+    const push=Array.prototype.push;
+    const map=()=>window.dispatchEvent(new CustomEvent('pixelpast:stats',{detail:'123'}));
+    map();
+    if(Array.prototype.push!==push) throw Error('Unsupported client');
+    marker.src='/main.3c2ed6ee.js';
+    map();
+    const children=[];
+    function node(fields) {
+        const part={x:3,y:4,p4e(){return this.x},q4e(){return this.y},
+            o4q(x){this.x=x},p4q(y){this.y=y}};
+        const item={...part,...fields,part,h29:()=>40,g29:()=>40,b3l:()=>true,
+            m4q(){return 42},b3m(fn){fn(this);fn(part)}};
+        children.push(item);
+        item.q35_1={r35_1:{c2a_1:children}};
+        return item;
+    }
+    const slot=node({});
+    const items=node({i12d_1:1,j12d_1:1,h12d_1:true,
+        l12d_1:{t(){let ready=true;return {u:()=>ready,v(){ready=false;return slot}}}}});
+    const fund=node({t122_1:1,a123_1:1,u122_1:1});
+    const chat=node({f1gv_1:1,z1gv_1:1,i1gv_1:1});
+    const log=node({z11q_1:1,k11r_1:1,w11r_1:1});
+    for(const n of [items,fund,chat,log]) {
+        if(n.m4q({h29:()=>1600,g29:()=>900})!==42) throw Error('Layout result');
+    }
+    if(slot.x!==10 || slot.part.y!==850 || fund.x!==1404 || chat.x!==10 ||
+        log.y!==42 || Array.prototype.push!==push) throw Error('HUD layout');
+    marker.remove();
     let renders=0,workers=0;
     const OriginalWorker=window.Worker;
     window.Worker=class extends OriginalWorker {constructor(...args){super(...args);workers++}};
@@ -142,7 +186,7 @@ server.on('error',error=>{
 });
 server.listen(0,'127.0.0.1',()=>{
     const browser=spawn(executable,
-        ['--headless=new','--no-first-run','--disable-gpu','--disable-background-networking','--disable-sync','--user-data-dir='+temp+'/profile',
+        ['--headless=new','--window-size=1600,960','--no-first-run','--disable-gpu','--disable-background-networking','--disable-sync','--user-data-dir='+temp+'/profile',
         '--load-extension='+ext,'--dump-dom',
         'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,timeout:30000});
     let output='', launchError;

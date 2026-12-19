@@ -5,7 +5,7 @@ const GRADES_MAP = catalog.grades || {};
 const TYPE_NAMES = {turrets: 'Пушка', hulls: 'Корпус'};
 const GROUP_OFF_NAMES = {turrets: 'все пушки', hulls: 'все корпуса'};
 
-// Keep exact order of the 7 [role=switch] controls for storage & test contracts.
+// Keep exact order of the first 7 [role=switch] controls for storage & test contracts.
 const MODULES = [
     {key: 'maps', title: 'Текстуры карт', text: 'Текстуры карт'},
     {key: 'buildings', title: 'Модели зданий и объектов', text: 'Здания и объекты'},
@@ -13,7 +13,8 @@ const MODULES = [
     {key: 'hulls', title: 'Корпуса', text: 'Корпуса', group: true},
     {key: 'bonuses', title: 'Бонусы', text: 'Бонусы'},
     {key: 'garage', title: 'Гараж', text: 'Гараж'},
-    {key: 'cache', title: 'Кэш атласов', text: 'Кэш атласов', wide: true}
+    {key: 'cache', title: 'Кэш атласов', text: 'Кэш атласов'},
+    {key: 'flashUI', title: 'Интерфейс Flash после перезагрузки игры', text: 'Интерфейс Flash'}
 ];
 
 const SORTED = {

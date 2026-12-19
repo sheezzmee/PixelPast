@@ -93,7 +93,7 @@ for(const [type,items] of Object.entries(labels)) {
 }
 if(Object.keys(materials.variants).length) console.log(Object.keys(materials.variants).length,'legacy grade variants packaged');
 fs.writeFileSync(out+'labels.js','export const labels='+JSON.stringify(labels)+';export const grades='+JSON.stringify(grades)+';');
-for (const file of ['core/bridge.js','core/update.js','core/options.html','core/options.js','popup/popup.html','popup/popup.js'])
+for (const file of ['core/bridge.js','core/flash.css','core/update.js','core/options.html','core/options.js','popup/popup.html','popup/popup.js'])
     fs.copyFileSync('src/'+file,out+path.basename(file));
 
 const assets=new Map();
@@ -126,7 +126,7 @@ const bundle="(() => { 'use strict';\n"+
     'const PIXELPAST_WORKER='+JSON.stringify(worker)+';\n'+
     'const PIXELPAST_REVISION='+JSON.stringify(hash(worker+pairCode))+';\n'+
     modules(['maps/cache'])+renderer+pairCode+
-    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/hotswap','core/index'])+inspector+'})();';
+    (dev?'const original=window.fetch.bind(window);':'')+modules(['maps/worker','tanks/recognize','core/resources','core/hotswap','core/flash','core/index'])+inspector+'})();';
 new vm.Script(bundle);
 fs.writeFileSync(out+'main.js',bundle);
 const matches = ['https://tankionline.com/play*','https://*.tankionline.com/browser-public/*','https://*.tankionline.com/play/*'];
@@ -138,6 +138,7 @@ const config = {
     description:'Классические текстуры для Танков Онлайн',
     content_scripts:['MAIN','ISOLATED'].map(world=>({
         matches, world, all_frames:true, run_at:'document_start',
+        ...(world==='ISOLATED'?{css:['flash.css']}:{}),
         js:[world==='MAIN'?'main.js':'bridge.js']
     })),
     web_accessible_resources:[{resources:['resources/*'],matches:['https://*.tankionline.com/*']}]

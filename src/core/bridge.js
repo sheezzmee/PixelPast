@@ -1,7 +1,7 @@
 (async () => {
     const settings=await chrome.storage.local.get(null).catch(()=>({}));
     const disabled=Object.keys(settings).filter(key=>/^(hulls|turrets)\//.test(key) && settings[key]===false);
-    for(const category of ['maps','buildings','hulls','turrets','bonuses','garage','cache','structures','plants','roads','ground']) {
+    for(const category of ['maps','buildings','hulls','turrets','bonuses','garage','cache','flashUI','structures','plants','roads','ground']) {
         if(settings[category]===false) disabled.push(category);
     }
     chrome.runtime.onMessage.addListener((message,sender,reply)=>{
