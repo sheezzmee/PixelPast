@@ -72,7 +72,12 @@ try {
     app.innerHTML='<div class="LobbyLoaderComponentStyle-container"></div><div class="BattleAutoPauseComponentStyle-timerContainer"></div>';
     if(getComputedStyle(app.firstChild,'::after').animationName!=='pp-round' ||
         getComputedStyle(app.lastChild).minWidth!=='315px') throw Error('Flash loader/pause');
-    app.innerHTML='<div class="MainScreenComponentStyle-containerForMenuGradient"><div class="MainScreenComponentStyle-blockMainMenu" style="height:576px"><ul style="width:360px"><li class="PrimaryMenuItemComponentStyle-menuItemContainer" style="min-height:60px;width:360px">Garage</li></ul></div></div>';
+    app.innerHTML='<div style="position:relative;overflow:hidden;width:330px;height:370px"><div class="MainScreenComponentStyle-containerForMenuGradient" style="position:absolute;width:280px;top:15px"><div><div class="MainScreenComponentStyle-buttonPlay">Play</div></div><div class="MainScreenComponentStyle-blockMainMenu" style="height:576px"><ul style="width:360px"><li class="PrimaryMenuItemComponentStyle-menuItemContainer" style="min-height:60px;width:360px">Garage</li></ul></div></div></div>';
+    for(const control of app.querySelectorAll('.MainScreenComponentStyle-buttonPlay,li')){
+        const box=control.getBoundingClientRect();
+        const hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+        if(!box.width || !box.height || !control.contains(hit)) throw Error('Home menu inaccessible');
+    }
     const panel=app.querySelector('.MainScreenComponentStyle-blockMainMenu').getBoundingClientRect();
     const button=app.querySelector('li').getBoundingClientRect();
     if(button.right>panel.right-5 || panel.height>50 || button.height!==36) throw Error('Home menu overflow');

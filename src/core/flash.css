@@ -84,62 +84,33 @@ html[data-pp-flash] :is(#app-root,#modal-root):has(.ChatComponentStyle-chatWindo
         gap:10px !important;
         width:auto !important;
     }
-    .MainScreenComponentStyle-containerForMenuGradient {
-        position:fixed !important;
-        inset: max(100px,15vh) auto auto calc(var(--pp-left) + 2vw) !important;
-        transform:none !important;
-        display:flex !important;
-        flex-flow:column nowrap !important;
-        align-items:stretch !important;
-        justify-content:flex-start !important;
-        gap:6px !important;
-        width:clamp(226px,21vw,310px) !important;
-        margin:0 !important;
-        padding:0 !important;
-        background:none !important;
-    }
-    .MainScreenComponentStyle-containerForMenuGradient .MainScreenComponentStyle-gradientBlock {
-        display:none !important;
-    }
-    .MainScreenComponentStyle-containerForMenuGradient,
-    .MainScreenComponentStyle-containerForMenuGradient :is(div:has(> .MainScreenComponentStyle-buttonPlay),
-        .MainScreenComponentStyle-blockMainMenu,footer,ul) {
+    /* The game positions and animates the whole menu, including Play and the footer.
+       Only size the list inside its native layout. */
+    .MainScreenComponentStyle-containerForMenuGradient { left:var(--pp-left) !important }
+    .MainScreenComponentStyle-blockMainMenu,
+    .MainScreenComponentStyle-blockMainMenu > ul {
         height:auto !important;
         min-height:0 !important;
-        max-height:none !important;
-        flex:none !important;
+        flex:0 0 auto !important;
+        box-sizing:border-box !important;
     }
-    .MainScreenComponentStyle-containerForMenuGradient :is(div:has(> .MainScreenComponentStyle-buttonPlay),
-        .MainScreenComponentStyle-buttonPlay,.MainScreenComponentStyle-blockMainMenu,footer,ul,li) {
-        position:relative !important;
-        inset:auto !important;
-        transform:none !important;
+    .MainScreenComponentStyle-blockMainMenu > ul,
+    .MainScreenComponentStyle-blockMainMenu > ul > li {
         width:100% !important;
         min-width:0 !important;
-        max-width:none !important;
+        max-width:100% !important;
         box-sizing:border-box !important;
-        padding:0 !important;
         margin:0 !important;
+        padding:0 !important;
     }
-    .MainScreenComponentStyle-containerForMenuGradient .MainScreenComponentStyle-buttonPlay {
-        height:50px !important;
-        min-height:0 !important;
-    }
-    .MainScreenComponentStyle-buttonPlay span { font:bold 20px Calibri,Arial,sans-serif !important }
     .MainScreenComponentStyle-containerForMenuGradient div.MainScreenComponentStyle-blockMainMenu {
         padding:6px !important;
         border-radius:5px;
     }
-    .MainScreenComponentStyle-containerForMenuGradient ul {
+    .MainScreenComponentStyle-blockMainMenu > ul {
         display:flex !important;
+        flex-direction:column !important;
         gap:4px !important;
-    }
-    .MainScreenComponentStyle-blockMainMenu ul { flex-direction:column !important }
-    .MainScreenComponentStyle-containerForMenuGradient footer ul { flex-direction:row !important }
-    .MainScreenComponentStyle-containerForMenuGradient footer li {
-        flex:1 1 0 !important;
-        height:40px !important;
-        min-height:0 !important;
     }
     .MainScreenComponentStyle-blockMainMenu .PrimaryMenuItemComponentStyle-menuItemContainer {
         display:flex !important;
