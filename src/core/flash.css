@@ -136,13 +136,113 @@ html[data-pp-flash] :is(#app-root,#modal-root):has(.ChatComponentStyle-chatWindo
     :scope:has(.ProBattlesComponentStyle-table,.MainScreenComponentStyle-containerForMenuGradient)
     .ChatComponentStyle-closeArea { pointer-events:none !important; background:transparent !important }
 
+    .MainScreenComponentStyle-containerPanel,
+    .-container:has(.ProBattlesComponentStyle-navigationBlock) .BreadcrumbsComponentStyle-headerContainer {
+        zoom:.62;
+        background:linear-gradient(#393939,#111) !important;
+    }
+    .MainScreenComponentStyle-containerPanel .UserInfoContainerStyle-containerProgressMainScreen {
+        min-width:62vw !important;
+    }
+    .MainScreenComponentStyle-blockMainMenu { width:clamp(230px,18vw,310px) !important }
+    .MainScreenComponentStyle-buttonPlay { width:clamp(230px,18vw,310px) !important; box-sizing:border-box }
+    .MainScreenComponentStyle-containerPanel .UserInfoContainerStyle-containerProgressMainScreen :is(span,div),
+    .MainScreenComponentStyle-containerPanel .HeaderCommonStyle-icons span { font-size:21px !important }
+    .ProBattlesComponentStyle-navigationBlock {
+        position:fixed !important;
+        inset:56px 5px auto !important;
+        width:auto !important;
+        height:40px !important;
+        margin:0 !important;
+        z-index:2;
+    }
+    .ProBattlesComponentStyle-navigationBlock > div {
+        position:relative !important;
+        inset:auto !important;
+        zoom:.75;
+    }
+    .ProBattlesComponentStyle-mainContainer:has(.ProBattlesComponentStyle-table) > div:first-child > div {
+        display:flex !important;
+        flex-direction:row !important;
+        align-items:center !important;
+        position:static !important;
+        width:100% !important;
+        height:auto !important;
+        gap:5px;
+        zoom:.63;
+    }
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-createBattleButton,
+    .ProBattlesComponentStyle-mainContainer .BattleModesComponentStyle-blockModesFilter {
+        position:static !important;
+        flex-flow:row nowrap !important;
+        width:auto !important;
+        height:auto !important;
+        flex-shrink:0;
+        margin:0 !important;
+    }
+    .BattleModesComponentStyle-blockModesFilter > div,
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-createBattleButton {
+        min-width:46px !important;
+        min-height:46px !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-battlesContainer {
+        margin:0 !important;
+        padding:0 !important;
+        box-sizing:border-box !important;
+    }
+    .ProBattlesComponentStyle-table :is(td,th) * { font:var(--pp-font) !important }
+    .ProBattlesComponentStyle-table td:first-child * { color:#65ff23 !important }
+    .ProBattlesComponentStyle-table tr:hover td * { color:#061705 !important }
+    .ProBattlesComponentStyle-table tr:hover td .ProBattlesComponentStyle-borderLineCell { background:transparent !important }
+    .-container:has(.ProBattlesComponentStyle-table) ~ .ClientInfoComponentStyle-main { display:none !important }
+
+    .ProBattlesComponentStyle-mainContainer .BattleModesComponentStyle-blockModesFilter {
+        display:flex !important;
+        flex-direction:row !important;
+        transform:none !important;
+        align-items:center !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-createBattleButton {
+        position:relative !important;
+        inset:auto !important;
+        margin-left:auto !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .BattleModesComponentStyle-blockModesFilter > div {
+        position:relative !important;
+        inset:auto !important;
+        width:50px !important;
+        height:50px !important;
+        flex:none !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-table tr > :is(td,th) {
+        box-sizing:border-box !important;
+        min-width:0 !important;
+        margin:0 !important;
+        padding:0 3px !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-table tr {
+        display:grid !important;
+        grid-template-columns:minmax(0,1fr) 17% 18% 16%;
+        width:100% !important;
+        box-sizing:border-box !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-table tr > :is(td,th),
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-table :is(thead,tbody) {
+        width:100% !important;
+        max-width:100% !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-table tr:hover > :is(td,div) {
+        background-color:#53ff19 !important;
+        color:black !important;
+    }
+
     /* PRO lobby */
     .ProBattlesComponentStyle-mainContainer:has(.ProBattlesComponentStyle-table) {
         position:fixed !important;
-        inset: 16vh 5px 6px calc(var(--pp-left) + 5px) !important;
+        inset: 103px 5px 6px calc(var(--pp-left) + 5px) !important;
         display:grid !important;
         grid-template-columns: minmax(0,1fr) minmax(320px, .96fr);
-        grid-template-rows: auto minmax(0,1fr);
+        grid-template-rows: minmax(0,1fr) 60px;
         gap:7px !important;
         width:auto !important;
         height:auto !important;
@@ -169,11 +269,11 @@ html[data-pp-flash] :is(#app-root,#modal-root):has(.ChatComponentStyle-chatWindo
     .ProBattlesComponentStyle-mainContainer:has(.ProBattlesComponentStyle-table) > div:first-child {
         flex-direction:row !important;
         height:auto !important;
-        max-height:10vh !important;
+        grid-area:2/1; max-height:60px !important;
         background:#303030 !important;
     }
     .ProBattlesComponentStyle-mainContainer > div:has(> .ProBattlesComponentStyle-battlesContainer) {
-        grid-area:2/1;
+        grid-area:1/1;
         background:#0b210b !important;
     }
     .ProBattlesComponentStyle-mainContainer:has(.ProBattlesComponentStyle-table) > div:last-child {
@@ -203,18 +303,86 @@ html[data-pp-flash] :is(#app-root,#modal-root):has(.ChatComponentStyle-chatWindo
         background:#535353 !important;
         color:#bbb !important;
     }
-    .UsersTableStyle-containerBattleListCommands { background:#621b06 !important }
-    .UsersTableStyle-containerBattleListCommands + .UsersTableStyle-containerBattleListCommands { background:#002e5d !important }
+    .ProBattlesComponentStyle-mainContainer > div:has(> .BattleInfoComponentStyle-blockCard) > div,
+    .BattleInfoComponentStyle-blockCard > .modeLimitIcon,
+    .ProBattlesComponentStyle-mainContainer :is(.UsersTableStyle-containerBattleListCommands,
+        .UsersTableStyle-scrollCommandTable,.UsersTableStyle-row) {
+        width:100% !important;
+        max-width:100% !important;
+        min-width:0 !important;
+        box-sizing:border-box !important;
+        margin-inline:0 !important;
+    }
+    .BattleInfoComponentStyle-blockCard > .modeLimitIcon {
+        height:100% !important;
+        background-size:cover !important;
+        border-radius:4px !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .UsersTableStyle-row:has(td + td) {
+        display:grid !important;
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        gap:4px !important;
+        height:24px !important;
+        margin:0 !important;
+    }
+    .UsersTableStyle-row:has(td + td) > td.UsersTableStyle-cellName {
+        width:100% !important;
+        height:24px !important;
+        min-width:0 !important;
+        margin:0 !important;
+        background:#781f09 !important;
+        box-sizing:border-box !important;
+    }
+    .UsersTableStyle-row > td.UsersTableStyle-cellName + td.UsersTableStyle-cellName {
+        background:#10457e !important;
+    }
+    .UsersTableStyle-scrollCommandTable:has(td + td) {
+        background:linear-gradient(to right,#601800 calc(50% - 2px),#333 0 calc(50% + 2px),#002b58 0) !important;
+    }
+    .UsersTableStyle-row td span { font:var(--pp-font) !important }
     .UsersTableStyle-containerBattleListCommands :is(.UsersTableStyle-rowBattle,.UsersTableStyle-rowBattleEmpty) {
         background:#ffffff0d !important;
         border-bottom:1px solid #0006 !important;
         font:var(--pp-font) !important;
     }
 
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-table tr > div.ProBattlesComponentStyle-cellPlayers {
+        width:100% !important;
+        min-width:0 !important;
+        height:100% !important;
+        box-sizing:border-box !important;
+        margin:0 !important;
+        padding:0 !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .ProBattlesComponentStyle-table tr:hover > :is(td,div) * {
+        color:#061705 !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .-buttonContainer:has(.JoinToBattleComponentStyle-buttonJoin) {
+        display:flex !important;
+        width:100% !important;
+        gap:5px;
+    }
+    .ProBattlesComponentStyle-mainContainer .-buttonContainer > div:has(.JoinToBattleComponentStyle-buttonJoin) {
+        flex:1 1 0 !important;
+        min-width:0 !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .JoinToBattleComponentStyle-buttonJoin {
+        width:100% !important;
+        box-sizing:border-box !important;
+    }
+    .ProBattlesComponentStyle-mainContainer .BattleModesComponentStyle-blockModesFilter > div {
+        width:clamp(34px,2.4vw,46px) !important;
+        min-width:34px !important;
+    }
+    .ProBattlesComponentStyle-mainContainer:has(.ProBattlesComponentStyle-table) > div:first-child {
+        scrollbar-width:thin;
+        padding:2px !important;
+    }
+
     /* Chat is docked only on the two lobby screens. */
     :scope:has(.ProBattlesComponentStyle-table,.MainScreenComponentStyle-containerForMenuGradient) .ChatComponentStyle-chatWindow {
         position:fixed !important;
-        inset:16vh auto 6px 4px !important;
+        inset:103px auto 6px 4px !important;
         margin:0 !important;
         width:calc(32vw - 8px) !important;
         min-width:0 !important;
@@ -240,6 +408,21 @@ html[data-pp-flash] :is(#app-root,#modal-root):has(.ChatComponentStyle-chatWindo
     }
     .ChatComponentStyle-messageRow .ChatComponentStyle-chatUserLabel,
     .ChatComponentStyle-messageRow .ChatComponentStyle-chatUserLabel * { color:#57ff00 !important }
+    .ChatComponentStyle-messagesContainer .ChatComponentStyle-messageRow {
+        display:block !important;
+        background:transparent !important;
+        padding:0 4px !important;
+        margin:1px 0 !important;
+        max-width:100% !important;
+        box-sizing:border-box;
+        overflow-wrap:anywhere;
+    }
+    .ChatComponentStyle-messageRow .ChatComponentStyle-chatUserLabelsContainer {
+        display:inline-flex !important;
+        vertical-align:middle;
+        margin-right:4px;
+    }
+    .ChatComponentStyle-messageRow .ChatComponentStyle-message { display:inline !important }
     .ChatComponentStyle-chatWindow input { background:#151515 !important; color:white !important }
 
     /* Loading card and brass round. Keep native progress and tips. */
@@ -288,6 +471,24 @@ html[data-pp-flash] :is(#app-root,#modal-root):has(.ChatComponentStyle-chatWindo
     .ApplicationLoaderComponentStyle-loader { width:28px !important; height:28px !important }
     .LobbyLoaderComponentStyle-loaderContainer { width:540px !important }
     .ApplicationLoaderComponentStyle-helpChangeTip { font:var(--pp-font) !important; max-width:540px }
+
+    .ApplicationLoaderComponentStyle-container > .ApplicationLoaderComponentStyle-loader + div {
+        position:absolute !important;
+        inset:calc(50% + 28px) auto auto 50% !important;
+        transform:translateX(-50%) !important;
+        width:550px !important;
+        text-align:center;
+        white-space:normal !important;
+        font:var(--pp-font) !important;
+    }
+    .ApplicationLoaderComponentStyle-container > .ApplicationLoaderComponentStyle-logo,
+    .LobbyLoaderComponentStyle-container > .LobbyLoaderComponentStyle-logo {
+        position:absolute !important;
+        inset:calc(50% - 55px) auto auto 50% !important;
+        transform:translate(-50%,-50%) !important;
+        margin:0 !important;
+        opacity:1 !important;
+    }
 
     /* Battle DOM above the native canvas */
     .BattleHudComponentStyle-buttonsContainer { top:4px !important; gap:4px !important }

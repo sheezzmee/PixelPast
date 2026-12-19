@@ -69,6 +69,12 @@ try {
     document.body.append(app);
     if(getComputedStyle(app.firstChild).display!=='grid' ||
         app.lastChild.getBoundingClientRect().right>app.firstChild.getBoundingClientRect().left) throw Error('Flash lobby');
+    const info=app.firstChild.lastChild;
+    info.innerHTML='<div class="BattleInfoComponentStyle-blockCard"></div><table class="UsersTableStyle-containerBattleListCommands"><tbody class="UsersTableStyle-scrollCommandTable"><tr class="UsersTableStyle-row"><td class="UsersTableStyle-cellName UsersTableStyle-rowBattle">A</td><td class="UsersTableStyle-cellName UsersTableStyle-rowBattle">B</td></tr></tbody></table>';
+    const [red,blue]=info.querySelectorAll('td');
+    if(getComputedStyle(red).backgroundColor!=='rgb(120, 31, 9)' ||
+       getComputedStyle(blue).backgroundColor!=='rgb(16, 69, 126)' ||
+       red.getBoundingClientRect().right>blue.getBoundingClientRect().left) throw Error('Team columns');
     app.innerHTML='<div class="LobbyLoaderComponentStyle-container"></div><div class="BattleAutoPauseComponentStyle-timerContainer"></div>';
     if(getComputedStyle(app.firstChild,'::after').animationName!=='pp-round' ||
         getComputedStyle(app.lastChild).minWidth!=='315px') throw Error('Flash loader/pause');

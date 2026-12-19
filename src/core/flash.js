@@ -83,6 +83,29 @@ export function installFlash() {
     const enable = () => document.documentElement.setAttribute('data-pp-flash', '');
     if (document.documentElement) enable();
     else document.addEventListener('DOMContentLoaded', enable, {once:true});
+    // Open the native channel once per lobby. Closing it manually stays effective.
+    const opened = new WeakSet();
+    function dockChat() {
+        const nav = document.querySelector('.ProBattlesComponentStyle-navigationBlock');
+        if (!nav || opened.has(nav) || !matchMedia('(min-width:1200px) and (min-height:640px)').matches) return;
+        const chat = nav.querySelector('.ProBattlesComponentStyle-chatIcon');
+        if (!chat || !chat.getClientRects().length || !document.querySelector('.ProBattlesComponentStyle-table')) return;
+        opened.add(nav);
+        if (!document.querySelector('.ChatComponentStyle-chatWindow')) chat.click();
+    }
+    const observer = new MutationObserver(records => {
+        for (const record of records) {
+            for (const element of record.addedNodes) {
+                if (element.nodeType !== 1 || !element.classList.contains('ProBattlesComponentStyle-navigationBlock') &&
+                    !element.classList.contains('ProBattlesComponentStyle-table') &&
+                    !element.getElementsByClassName('ProBattlesComponentStyle-navigationBlock').length) continue;
+                requestAnimationFrame(dockChat);
+                return;
+            }
+        }
+    });
+    observer.observe(document,{subtree:true,childList:true});
+    dockChat();
     let stop;
     window.addEventListener('pixelpast:stats', ({detail}) => {
         if (!/^\d{1,20}$/.test(detail) || !document.querySelector('script[src*="main.3c2ed6ee.js"]')) return;
