@@ -47,51 +47,109 @@ html[data-pp-flash] :is(#app-root,#modal-root):has(.ChatComponentStyle-chatWindo
     }
     .PrimaryMenuItemComponentStyle-itemName { font: bold var(--pp-font) !important; color:white !important }
     .MainScreenComponentStyle-blockMainMenu { background:var(--pp-metal) !important; box-shadow:var(--pp-rim) }
-    .MainScreenComponentStyle-containerForMenuGradient { left:var(--pp-left) !important }
+
     .-container:has(> .ProBattlesComponentStyle-mainContainer) { background:var(--pp-wall) !important }
 
     /* Compact navigation using the original game buttons. */
     .MainScreenComponentStyle-containerPanel {
-        min-height:36px !important;
-        height:44px !important;
-        padding:0 10px !important;
+        display:flex !important;
+        align-items:center !important;
+        justify-content:space-between !important;
+        height:auto !important;
+        min-height:48px !important;
+        padding:3px 6px !important;
         box-sizing:border-box !important;
         background:linear-gradient(#383838,#111) !important;
     }
-    .MainScreenComponentStyle-containerPanel .UserInfoContainerStyle-titleRankIcon {
-        width:32px !important;
-        height:32px !important;
-        object-fit:contain;
+    .MainScreenComponentStyle-containerPanel > :is(.UserInfoContainerStyle-blockLeftPanel,.UserScoreComponentStyle-blockRightPanel) {
+        position:static !important;
+        display:flex !important;
+        align-items:center !important;
+        width:auto !important;
+        height:auto !important;
+        zoom:.8;
+    }
+    .MainScreenComponentStyle-containerPanel .UserInfoContainerStyle-blockForIconTankiOnline {
+        display:none !important;
     }
     .MainScreenComponentStyle-containerPanel .UserInfoContainerStyle-containerProgressMainScreen {
+        min-width:26vw !important;
+        height:auto !important;
+        box-sizing:border-box !important;
+    }
+    .MainScreenComponentStyle-containerPanel .UserScoreComponentStyle-blockRightPanel > div:first-child {
         display:flex !important;
         flex-direction:row !important;
         align-items:center !important;
-        gap:10px;
-        min-width:30vw;
-        height:26px !important;
-        box-sizing:border-box;
+        gap:10px !important;
+        width:auto !important;
     }
-    .MainScreenComponentStyle-blockMainMenu {
+    .MainScreenComponentStyle-containerForMenuGradient {
+        position:fixed !important;
+        inset: max(100px,15vh) auto auto calc(var(--pp-left) + 2vw) !important;
+        transform:none !important;
+        display:flex !important;
+        flex-flow:column nowrap !important;
+        align-items:stretch !important;
+        justify-content:flex-start !important;
+        gap:6px !important;
+        width:clamp(226px,21vw,310px) !important;
+        margin:0 !important;
+        padding:0 !important;
+        background:none !important;
+    }
+    .MainScreenComponentStyle-containerForMenuGradient .MainScreenComponentStyle-gradientBlock {
+        display:none !important;
+    }
+    .MainScreenComponentStyle-containerForMenuGradient,
+    .MainScreenComponentStyle-containerForMenuGradient :is(div:has(> .MainScreenComponentStyle-buttonPlay),
+        .MainScreenComponentStyle-blockMainMenu,footer,ul) {
+        height:auto !important;
+        min-height:0 !important;
+        max-height:none !important;
+        flex:none !important;
+    }
+    .MainScreenComponentStyle-containerForMenuGradient :is(div:has(> .MainScreenComponentStyle-buttonPlay),
+        .MainScreenComponentStyle-buttonPlay,.MainScreenComponentStyle-blockMainMenu,footer,ul,li) {
+        position:relative !important;
+        inset:auto !important;
+        transform:none !important;
+        width:100% !important;
+        min-width:0 !important;
+        max-width:none !important;
+        box-sizing:border-box !important;
+        padding:0 !important;
+        margin:0 !important;
+    }
+    .MainScreenComponentStyle-containerForMenuGradient .MainScreenComponentStyle-buttonPlay {
+        height:50px !important;
+        min-height:0 !important;
+    }
+    .MainScreenComponentStyle-buttonPlay span { font:bold 20px Calibri,Arial,sans-serif !important }
+    .MainScreenComponentStyle-containerForMenuGradient div.MainScreenComponentStyle-blockMainMenu {
         padding:6px !important;
         border-radius:5px;
-        box-sizing:border-box;
     }
-    .MainScreenComponentStyle-blockMainMenu ul {
+    .MainScreenComponentStyle-containerForMenuGradient ul {
         display:flex !important;
-        flex-direction:column !important;
-        gap:4px;
-        padding:0 !important;
+        gap:4px !important;
     }
-    .PrimaryMenuItemComponentStyle-menuItemContainer {
+    .MainScreenComponentStyle-blockMainMenu ul { flex-direction:column !important }
+    .MainScreenComponentStyle-containerForMenuGradient footer ul { flex-direction:row !important }
+    .MainScreenComponentStyle-containerForMenuGradient footer li {
+        flex:1 1 0 !important;
+        height:40px !important;
+        min-height:0 !important;
+    }
+    .MainScreenComponentStyle-blockMainMenu .PrimaryMenuItemComponentStyle-menuItemContainer {
         display:flex !important;
         justify-content:flex-start !important;
         align-items:center !important;
+        flex:none !important;
+        min-height:0 !important;
         height:36px !important;
-        margin:0 !important;
         padding:0 8px !important;
         gap:8px;
-        box-sizing:border-box;
     }
     .PrimaryMenuItemComponentStyle-menuItemContainer > div:first-child {
         width:24px !important;

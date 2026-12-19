@@ -72,6 +72,10 @@ try {
     app.innerHTML='<div class="LobbyLoaderComponentStyle-container"></div><div class="BattleAutoPauseComponentStyle-timerContainer"></div>';
     if(getComputedStyle(app.firstChild,'::after').animationName!=='pp-round' ||
         getComputedStyle(app.lastChild).minWidth!=='315px') throw Error('Flash loader/pause');
+    app.innerHTML='<div class="MainScreenComponentStyle-containerForMenuGradient"><div class="MainScreenComponentStyle-blockMainMenu" style="height:576px"><ul style="width:360px"><li class="PrimaryMenuItemComponentStyle-menuItemContainer" style="min-height:60px;width:360px">Garage</li></ul></div></div>';
+    const panel=app.querySelector('.MainScreenComponentStyle-blockMainMenu').getBoundingClientRect();
+    const button=app.querySelector('li').getBoundingClientRect();
+    if(button.right>panel.right-5 || panel.height>50 || button.height!==36) throw Error('Home menu overflow');
     app.remove();
     const marker=document.createElement('script');
     marker.type='application/json';
